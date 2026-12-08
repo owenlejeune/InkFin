@@ -54,7 +54,7 @@ fun InkFinNavHost() {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Login) }
 
     val loginViewModel: LoginViewModel = viewModel { LoginViewModel(authenticateUseCase) }
-    val libraryViewModel: LibraryViewModel = viewModel { LibraryViewModel(getLibrariesUseCase, getBooksUseCase) }
+    val libraryViewModel: LibraryViewModel = viewModel { LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase) }
     val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(readerRepository) }
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(readerRepository, prefsRepo) }
 
@@ -65,8 +65,12 @@ fun InkFinNavHost() {
     val readerState by readerViewModel.uiState.collectAsState()
 
     LaunchedEffect(loginState.isAuthenticated) {
-        if (loginState.isAuthenticated && currentScreen is Screen.Login) {
-            currentScreen = Screen.Library
+        if (loginState.isAuthenticated) {
+            libraryViewModel.loadLibraries()
+            libraryViewModel.refreshBooks()
+            if (currentScreen is Screen.Login) {
+                currentScreen = Screen.Library
+            }
         }
     }
 

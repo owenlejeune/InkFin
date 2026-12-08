@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.owenlejeune.inkfin.core.domain.model.Book
 import com.owenlejeune.inkfin.core.domain.model.Library
+import com.owenlejeune.inkfin.core.domain.usecase.AuthenticateUseCase
 import com.owenlejeune.inkfin.core.domain.usecase.GetBooksUseCase
 import com.owenlejeune.inkfin.core.domain.usecase.GetLibrariesUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +28,8 @@ data class LibraryUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     private val getLibrariesUseCase: GetLibrariesUseCase,
-    private val getBooksUseCase: GetBooksUseCase
+    private val getBooksUseCase: GetBooksUseCase,
+    private val authenticateUseCase: AuthenticateUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
@@ -40,8 +42,14 @@ class LibraryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
-        loadLibraries()
-        refreshBooks()
+        viewModelScope.launch {
+            authenticateUseCase.serverConfigFlow.collect { config ->
+                if (!config.token.isNullOrEmpty() && !config.userId.isNullOrEmpty()) {
+                    loadLibraries()
+                    refreshBooks()
+                }
+            }
+        }
     }
 
     fun loadLibraries() {
