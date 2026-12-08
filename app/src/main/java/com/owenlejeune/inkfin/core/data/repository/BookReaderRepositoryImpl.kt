@@ -1,6 +1,5 @@
 package com.owenlejeune.inkfin.core.data.repository
 
-import com.owenlejeune.inkfin.core.data.database.BookDao
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
 import com.owenlejeune.inkfin.core.domain.model.Book
 import com.owenlejeune.inkfin.core.domain.model.ComicPage
@@ -13,14 +12,14 @@ import kotlinx.coroutines.flow.flow
 
 class BookReaderRepositoryImpl(
     private val apiService: JellyfinApiService,
-    private val bookDao: BookDao,
+    private val bookCache: BookCache,
     private val preferencesRepository: UserPreferencesRepository
 ) : BookReaderRepository {
 
     override fun getBookDetails(bookId: String): Flow<Result<Book>> = flow {
-        val cached = bookDao.getBookById(bookId)
+        val cached = bookCache.getById(bookId)
         if (cached != null) {
-            emit(Result.success(cached.toDomainBook()))
+            emit(Result.success(cached))
         }
 
         val serverConfig = preferencesRepository.serverConfigFlow.first()
@@ -37,9 +36,9 @@ class BookReaderRepositoryImpl(
                     apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
                 } else null
 
-                val itemWithCover = dto.copy(coverUrl = coverUrl)
-                bookDao.insertBooks(listOf(itemWithCover))
-                itemWithCover.toDomainBook()
+                val book = dto.toDomainBook(coverUrl = coverUrl)
+                bookCache.upsertBook(book)
+                book
             }
             if (remoteResult.isSuccess) {
                 emit(remoteResult)
@@ -47,7 +46,7 @@ class BookReaderRepositoryImpl(
                 emit(remoteResult)
             }
         } else if (cached == null) {
-            emit(Result.failure(IllegalStateException("Not authenticated and no local cache")))
+            emit(Result.failure(IllegalStateException("Not authenticated")))
         }
     }
 
@@ -82,7 +81,7 @@ class BookReaderRepositoryImpl(
             val percentage = if (totalPages > 0) (currentPage.toDouble() / totalPages.toDouble()) * 100.0 else 0.0
             val positionTicks = currentPage.toLong() * 10_000_000L
 
-            bookDao.updateReadingProgress(bookId, positionTicks, percentage)
+            bookCache.updateReadingProgress(bookId, positionTicks, percentage)
 
             val serverConfig = preferencesRepository.serverConfigFlow.first()
             if (!serverConfig.token.isNullOrEmpty() && !serverConfig.userId.isNullOrEmpty()) {

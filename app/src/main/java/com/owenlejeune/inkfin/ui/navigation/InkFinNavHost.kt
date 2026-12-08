@@ -8,9 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.owenlejeune.inkfin.core.data.database.InkFinDatabase
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
 import com.owenlejeune.inkfin.core.data.repository.AuthRepositoryImpl
+import com.owenlejeune.inkfin.core.data.repository.BookCache
 import com.owenlejeune.inkfin.core.data.repository.BookReaderRepositoryImpl
 import com.owenlejeune.inkfin.core.data.repository.LibraryRepositoryImpl
 import com.owenlejeune.inkfin.core.domain.usecase.AuthenticateUseCase
@@ -36,12 +36,12 @@ fun InkFinNavHost() {
 
     // Initialize dependencies
     val apiService = remember { JellyfinApiService() }
-    val database = remember { InkFinDatabase.getInstance(context) }
+    val bookCache = remember { BookCache() }
     val prefsRepo = remember { UserPreferencesRepository(context) }
 
     val authRepository = remember { AuthRepositoryImpl(apiService, prefsRepo) }
-    val libraryRepository = remember { LibraryRepositoryImpl(apiService, database.bookDao(), prefsRepo) }
-    val readerRepository = remember { BookReaderRepositoryImpl(apiService, database.bookDao(), prefsRepo) }
+    val libraryRepository = remember { LibraryRepositoryImpl(apiService, bookCache, prefsRepo) }
+    val readerRepository = remember { BookReaderRepositoryImpl(apiService, bookCache, prefsRepo) }
 
     val authenticateUseCase = remember { AuthenticateUseCase(authRepository) }
     val getLibrariesUseCase = remember { GetLibrariesUseCase(libraryRepository) }

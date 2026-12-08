@@ -1,6 +1,5 @@
 package com.owenlejeune.inkfin.core.data.repository
 
-import com.owenlejeune.inkfin.core.data.database.BookDao
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
 import com.owenlejeune.inkfin.core.domain.model.Book
 import com.owenlejeune.inkfin.core.domain.model.Library
@@ -14,7 +13,7 @@ import kotlinx.coroutines.flow.map
 
 class LibraryRepositoryImpl(
     private val apiService: JellyfinApiService,
-    private val bookDao: BookDao,
+    private val bookCache: BookCache,
     private val preferencesRepository: UserPreferencesRepository
 ) : LibraryRepository {
 
@@ -61,12 +60,11 @@ class LibraryRepositoryImpl(
     }
 
     override fun getBooks(libraryId: String?, query: String?): Flow<List<Book>> {
-        return bookDao.getAllBooks().map { items ->
-            items.map { it.toDomainBook() }
-                .filter { book ->
-                    query.isNullOrEmpty() || book.name.contains(query, ignoreCase = true) ||
-                            (book.seriesName?.contains(query, ignoreCase = true) == true)
-                }
+        return bookCache.books.map { books ->
+            books.filter { book ->
+                query.isNullOrEmpty() || book.name.contains(query, ignoreCase = true) ||
+                        (book.seriesName?.contains(query, ignoreCase = true) == true)
+            }
         }
     }
 
@@ -92,7 +90,7 @@ class LibraryRepositoryImpl(
 
             val supportedContainers = setOf("epub", "mobi", "pdf", "cbz", "cbr", "zip", "rar", "azw3", "fb2")
 
-            val itemsWithCovers = itemsResponse.items
+            val books = itemsResponse.items
                 .filter { dto ->
                     val container = dto.container?.lowercase()
                     val path = dto.path?.lowercase() ?: ""
@@ -108,10 +106,10 @@ class LibraryRepositoryImpl(
                         apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
                     } else null
 
-                    dto.copy(coverUrl = coverUrl)
+                    dto.toDomainBook(coverUrl = coverUrl)
                 }
 
-            bookDao.insertBooks(itemsWithCovers)
+            bookCache.setBooks(books)
         }
     }
 }
