@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.owenlejeune.inkfin.R
@@ -56,7 +54,7 @@ fun BookDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.action_back)
                         )
                     }
@@ -94,7 +92,7 @@ fun BookDetailScreen(
                             .width(140.dp)
                             .aspectRatio(0.7f),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         if (!book.coverUrl.isNullOrEmpty()) {
                             AsyncImage(
@@ -109,7 +107,7 @@ fun BookDetailScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Book,
+                                    imageVector = Icons.Rounded.Book,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.fillMaxSize(0.5f)
@@ -123,8 +121,7 @@ fun BookDetailScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = book.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleLargeEmphasized
                         )
 
                         if (!book.seriesName.isNullOrEmpty()) {
@@ -165,7 +162,7 @@ fun BookDetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .clip(MaterialTheme.shapes.extraSmall)
                             )
                         }
                     }
@@ -178,9 +175,9 @@ fun BookDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = MaterialTheme.shapes.large
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+                    Icon(imageVector = Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(
@@ -194,8 +191,7 @@ fun BookDetailScreen(
                     Spacer(modifier = Modifier.height(28.dp))
                     Text(
                         text = stringResource(R.string.label_overview),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleMediumEmphasized
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(

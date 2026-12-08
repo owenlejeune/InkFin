@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.owenlejeune.inkfin.R
@@ -53,6 +52,7 @@ fun ReaderScreen(
     val windowAdaptiveInfo = currentWindowAdaptiveInfo()
     val isExpandedOrFoldable = windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     LaunchedEffect(isExpandedOrFoldable, screenWidthDp) {
         if (screenWidthDp > 600) {
@@ -85,23 +85,22 @@ fun ReaderScreen(
             // Top Overlay Bar
             AnimatedVisibility(
                 visible = uiState.showControls,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = fadeIn(animationSpec = effectsSpec),
+                exit = fadeOut(animationSpec = effectsSpec),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 TopAppBar(
                     title = {
                         Text(
                             text = uiState.bookName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             color = Color.White
                         )
                     },
                     navigationIcon = {
                         IconButton(onClick = onBackClick) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = stringResource(R.string.action_back),
                                 tint = Color.White
                             )
@@ -110,14 +109,18 @@ fun ReaderScreen(
                     actions = {
                         IconButton(onClick = { onToggleDualPage(!uiState.isDualPageMode) }) {
                             Icon(
-                                imageVector = if (uiState.isDualPageMode) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.AutoStories,
+                                imageVector = if (uiState.isDualPageMode) {
+                                    Icons.AutoMirrored.Rounded.MenuBook
+                                } else {
+                                    Icons.Rounded.AutoStories
+                                },
                                 contentDescription = stringResource(R.string.action_toggle_dual_page),
                                 tint = Color.White
                             )
                         }
                         IconButton(onClick = onToggleRtl) {
                             Icon(
-                                imageVector = Icons.Default.SwapHoriz,
+                                imageVector = Icons.Rounded.SwapHoriz,
                                 contentDescription = stringResource(R.string.action_toggle_manga_mode),
                                 tint = if (uiState.isRightToLeft) MaterialTheme.colorScheme.primary else Color.White
                             )
@@ -132,8 +135,8 @@ fun ReaderScreen(
             // Bottom Overlay Scrubber Bar
             AnimatedVisibility(
                 visible = uiState.showControls,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = fadeIn(animationSpec = effectsSpec),
+                exit = fadeOut(animationSpec = effectsSpec),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Column(
@@ -153,8 +156,7 @@ fun ReaderScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.label_page_indicator, displayPage, maxPage),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMediumEmphasized,
                             color = Color.White
                         )
 

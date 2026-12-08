@@ -2,11 +2,12 @@ package com.owenlejeune.inkfin.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Theme Expressive Palette
+// Light Theme Expressive Palette (Teal Seed #006874)
 val PrimaryLight = Color(0xFF006874)
 val OnPrimaryLight = Color(0xFFFFFFFF)
 val PrimaryContainerLight = Color(0xFF97F0FF)
 val OnPrimaryContainerLight = Color(0xFF001F24)
+val InversePrimaryLight = Color(0xFF4CF8FF)
 
 val SecondaryLight = Color(0xFF4A6267)
 val OnSecondaryLight = Color(0xFFFFFFFF)
@@ -18,16 +19,39 @@ val OnTertiaryLight = Color(0xFFFFFFFF)
 val TertiaryContainerLight = Color(0xFFDAE2FF)
 val OnTertiaryContainerLight = Color(0xFF0E1B37)
 
+val ErrorLight = Color(0xFFBA1A1A)
+val OnErrorLight = Color(0xFFFFFFFF)
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
+
+val BackgroundLight = Color(0xFFF5FAFC)
+val OnBackgroundLight = Color(0xFF171D1E)
 val SurfaceLight = Color(0xFFF5FAFC)
 val OnSurfaceLight = Color(0xFF171D1E)
+val SurfaceVariantLight = Color(0xFFDBE4E6)
+val OnSurfaceVariantLight = Color(0xFF3F484A)
+val SurfaceTintLight = Color(0xFF006874)
+val InverseSurfaceLight = Color(0xFF2B3133)
+val InverseOnSurfaceLight = Color(0xFFECF2F3)
+
+val OutlineLight = Color(0xFF6F797A)
+val OutlineVariantLight = Color(0xFFBFC8CA)
+val ScrimLight = Color(0xFF000000)
+
+val SurfaceBrightLight = Color(0xFFF5FAFC)
+val SurfaceDimLight = Color(0xFFD5DBDD)
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFEFF5F6)
 val SurfaceContainerLight = Color(0xFFEAF1F3)
 val SurfaceContainerHighLight = Color(0xFFE4EBEE)
+val SurfaceContainerHighestLight = Color(0xFFDEE3E5)
 
-// Dark Theme Expressive Palette
+// Dark Theme Expressive Palette (Teal Seed #006874)
 val PrimaryDark = Color(0xFF4CF8FF)
 val OnPrimaryDark = Color(0xFF00363D)
 val PrimaryContainerDark = Color(0xFF004F58)
 val OnPrimaryContainerDark = Color(0xFF97F0FF)
+val InversePrimaryDark = Color(0xFF006874)
 
 val SecondaryDark = Color(0xFFB1CBD0)
 val OnSecondaryDark = Color(0xFF1C3438)
@@ -39,7 +63,45 @@ val OnTertiaryDark = Color(0xFF25304D)
 val TertiaryContainerDark = Color(0xFF3C4664)
 val OnTertiaryContainerDark = Color(0xFFDAE2FF)
 
+val ErrorDark = Color(0xFFFFB4AB)
+val OnErrorDark = Color(0xFF690005)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+val BackgroundDark = Color(0xFF0F1415)
+val OnBackgroundDark = Color(0xFFDEE3E5)
 val SurfaceDark = Color(0xFF0F1415)
 val OnSurfaceDark = Color(0xFFDEE3E5)
+val SurfaceVariantDark = Color(0xFF3F484A)
+val OnSurfaceVariantDark = Color(0xFFBFC8CA)
+val SurfaceTintDark = Color(0xFF4CF8FF)
+val InverseSurfaceDark = Color(0xFFDEE3E5)
+val InverseOnSurfaceDark = Color(0xFF2B3133)
+
+val OutlineDark = Color(0xFF899294)
+val OutlineVariantDark = Color(0xFF3F484A)
+val ScrimDark = Color(0xFF000000)
+
+val SurfaceBrightDark = Color(0xFF343A3B)
+val SurfaceDimDark = Color(0xFF0F1415)
+val SurfaceContainerLowestDark = Color(0xFF090F10)
+val SurfaceContainerLowDark = Color(0xFF171D1E)
 val SurfaceContainerDark = Color(0xFF1B2122)
 val SurfaceContainerHighDark = Color(0xFF252B2D)
+val SurfaceContainerHighestDark = Color(0xFF303637)
+
+// Fixed Accent Roles (Shared Light/Dark)
+val PrimaryFixed = Color(0xFF97F0FF)
+val PrimaryFixedDim = Color(0xFF4CF8FF)
+val OnPrimaryFixed = Color(0xFF001F24)
+val OnPrimaryFixedVariant = Color(0xFF004F58)
+
+val SecondaryFixed = Color(0xFFCCE8ED)
+val SecondaryFixedDim = Color(0xFFB1CBD0)
+val OnSecondaryFixed = Color(0xFF051F23)
+val OnSecondaryFixedVariant = Color(0xFF334B4F)
+
+val TertiaryFixed = Color(0xFFDAE2FF)
+val TertiaryFixedDim = Color(0xFFBBC6EA)
+val OnTertiaryFixed = Color(0xFF0E1B37)
+val OnTertiaryFixedVariant = Color(0xFF3C4664)

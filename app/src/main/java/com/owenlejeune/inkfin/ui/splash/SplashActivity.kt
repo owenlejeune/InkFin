@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.owenlejeune.inkfin.MainActivity
 import com.owenlejeune.inkfin.R
@@ -90,8 +89,7 @@ fun SplashScreenContent() {
         ) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.displayLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary
             )
 
