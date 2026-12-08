@@ -1,7 +1,6 @@
 package com.owenlejeune.inkfin.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,8 +17,6 @@ import com.owenlejeune.inkfin.core.domain.usecase.AuthenticateUseCase
 import com.owenlejeune.inkfin.core.domain.usecase.GetBooksUseCase
 import com.owenlejeune.inkfin.core.domain.usecase.GetLibrariesUseCase
 import com.owenlejeune.inkfin.core.network.JellyfinApiService
-import com.owenlejeune.inkfin.ui.auth.LoginScreen
-import com.owenlejeune.inkfin.ui.auth.LoginViewModel
 import com.owenlejeune.inkfin.ui.detail.BookDetailScreen
 import com.owenlejeune.inkfin.ui.detail.BookDetailViewModel
 import com.owenlejeune.inkfin.ui.library.LibraryScreen
@@ -28,7 +25,6 @@ import com.owenlejeune.inkfin.ui.reader.ReaderScreen
 import com.owenlejeune.inkfin.ui.reader.ReaderViewModel
 
 sealed interface Screen {
-    data object Login : Screen
     data object Library : Screen
     data class BookDetail(val bookId: String) : Screen
     data class Reader(val bookId: String) : Screen
@@ -51,39 +47,18 @@ fun InkFinNavHost() {
     val getLibrariesUseCase = remember { GetLibrariesUseCase(libraryRepository) }
     val getBooksUseCase = remember { GetBooksUseCase(libraryRepository) }
 
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.Login) }
+    var currentScreen by remember { mutableStateOf<Screen>(Screen.Library) }
 
-    val loginViewModel: LoginViewModel = viewModel { LoginViewModel(authenticateUseCase) }
     val libraryViewModel: LibraryViewModel = viewModel { LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase) }
     val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(readerRepository) }
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(readerRepository, prefsRepo) }
 
-    val loginState by loginViewModel.uiState.collectAsState()
     val libraryState by libraryViewModel.uiState.collectAsState()
     val booksState by libraryViewModel.books.collectAsState()
     val detailState by detailViewModel.uiState.collectAsState()
     val readerState by readerViewModel.uiState.collectAsState()
 
-    LaunchedEffect(loginState.isAuthenticated) {
-        if (loginState.isAuthenticated) {
-            libraryViewModel.loadLibraries()
-            libraryViewModel.refreshBooks()
-            if (currentScreen is Screen.Login) {
-                currentScreen = Screen.Library
-            }
-        }
-    }
-
     when (val screen = currentScreen) {
-        is Screen.Login -> {
-            LoginScreen(
-                uiState = loginState,
-                onServerUrlChanged = loginViewModel::onServerUrlChanged,
-                onUsernameChanged = loginViewModel::onUsernameChanged,
-                onPasswordChanged = loginViewModel::onPasswordChanged,
-                onLoginClick = loginViewModel::login
-            )
-        }
         is Screen.Library -> {
             LibraryScreen(
                 uiState = libraryState,

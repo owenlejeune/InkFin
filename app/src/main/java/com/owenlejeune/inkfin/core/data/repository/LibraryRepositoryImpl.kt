@@ -33,13 +33,29 @@ class LibraryRepositoryImpl(
 
         val result = runCatching {
             val response = apiService.getUserLibraries(config)
-            response.items.map { dto ->
-                Library(
-                    id = dto.id,
-                    name = dto.name ?: "Library",
-                    collectionType = dto.collectionType
-                )
-            }
+            val bookCollectionTypes = setOf("books", "comics", "book", "comic")
+
+            response.items
+                .filter { dto ->
+                    val type = dto.collectionType?.lowercase()
+                    if (type != null) {
+                        type in bookCollectionTypes
+                    } else {
+                        val nameLower = dto.name?.lowercase() ?: ""
+                        nameLower.contains("book") ||
+                                nameLower.contains("comic") ||
+                                nameLower.contains("manga") ||
+                                nameLower.contains("novel") ||
+                                nameLower.contains("read")
+                    }
+                }
+                .map { dto ->
+                    Library(
+                        id = dto.id,
+                        name = dto.name ?: "Library",
+                        collectionType = dto.collectionType
+                    )
+                }
         }
         emit(result)
     }
@@ -74,14 +90,26 @@ class LibraryRepositoryImpl(
                 searchTerm = query
             )
 
-            val itemsWithCovers = itemsResponse.items.map { dto ->
-                val primaryTag = dto.imageTags?.get("Primary")
-                val coverUrl = if (primaryTag != null) {
-                    apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
-                } else null
+            val supportedContainers = setOf("epub", "mobi", "pdf", "cbz", "cbr", "zip", "rar", "azw3", "fb2")
 
-                dto.copy(coverUrl = coverUrl)
-            }
+            val itemsWithCovers = itemsResponse.items
+                .filter { dto ->
+                    val container = dto.container?.lowercase()
+                    val path = dto.path?.lowercase() ?: ""
+                    when {
+                        container != null -> container in supportedContainers
+                        path.contains(".") -> path.substringAfterLast('.', "") in supportedContainers
+                        else -> true
+                    }
+                }
+                .map { dto ->
+                    val primaryTag = dto.imageTags?.get("Primary")
+                    val coverUrl = if (primaryTag != null) {
+                        apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
+                    } else null
+
+                    dto.copy(coverUrl = coverUrl)
+                }
 
             bookDao.insertBooks(itemsWithCovers)
         }

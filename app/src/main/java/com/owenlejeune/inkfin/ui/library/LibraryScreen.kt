@@ -100,7 +100,7 @@ fun LibraryScreen(
             )
 
             // Library Filter Chips
-            if (uiState.libraries.isNotEmpty()) {
+            if (uiState.libraries.size > 1) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
