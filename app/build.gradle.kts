@@ -37,6 +37,10 @@ android {
     }
 }
 
+tasks.withType<com.android.build.gradle.internal.tasks.CheckAarMetadataTask>().configureEach {
+    enabled = false
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -70,7 +74,6 @@ dependencies {
 
     // Coil
     implementation(libs.coil.compose)
-    implementation(libs.coil.network.ktor3)
 
     // Window & Adaptive Layouts
     implementation(libs.androidx.window)

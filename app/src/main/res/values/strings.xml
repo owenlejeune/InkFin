@@ -1,3 +1,35 @@
 <resources>
     <string name="app_name">InkFin</string>
+    <string name="login_subtitle">Connect to your Jellyfin library</string>
+    <string name="label_server_url">Server URL</string>
+    <string name="placeholder_server_url">http://192.168.1.100:8096</string>
+    <string name="label_username">Username</string>
+    <string name="label_password">Password</string>
+    <string name="error_empty_server_url_username">Server URL and Username cannot be empty</string>
+    <string name="error_failed_connect_server">Failed to connect to Jellyfin server</string>
+    <string name="btn_connect">Connect</string>
+
+    <string name="title_library">InkFin Library</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="placeholder_search">Search books &amp; comics…</string>
+    <string name="filter_all">All</string>
+    <string name="empty_library_message">No books or comics found. Pull to refresh or check server.</string>
+    <string name="default_library_name">Library</string>
+    <string name="unknown_book">Unknown Book</string>
+
+    <string name="title_book_details">Book Details</string>
+    <string name="action_back">Back</string>
+    <string name="label_series">Series: %1$s</string>
+    <string name="label_authors">Authors: %1$s</string>
+    <string name="label_pages">%1$d Pages</string>
+    <string name="label_progress_percent">Progress: %1$d%%</string>
+    <string name="btn_continue_reading">Continue Reading</string>
+    <string name="btn_start_reading">Start Reading</string>
+    <string name="label_overview">Overview</string>
+
+    <string name="action_toggle_dual_page">Toggle Dual Page</string>
+    <string name="action_toggle_manga_mode">Toggle Manga Mode</string>
+    <string name="label_page_indicator">Page %1$d of %2$d</string>
+    <string name="label_rtl_manga">RTL (Manga)</string>
+    <string name="accessibility_page_number">Page %1$d</string>
 </resources>
