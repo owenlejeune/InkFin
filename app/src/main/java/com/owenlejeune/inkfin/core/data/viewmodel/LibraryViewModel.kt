@@ -186,7 +186,7 @@ class LibraryViewModel(
                     _uiState.update { it.copy(username = config.username) }
                     if (!config.token.isNullOrEmpty() && !config.userId.isNullOrEmpty()) {
                         _uiState.update { it.copy(isInitialLoading = true, isLoading = true, errorMessage = null) }
-                        loadLibrariesInternal()
+                        viewModelScope.launch { loadLibrariesInternal() }
                         refreshBooksInternal(markInitialLoadDone = true)
                     } else {
                         _uiState.update { it.copy(isInitialLoading = false, isLoading = false) }
@@ -203,13 +203,15 @@ class LibraryViewModel(
 
     private suspend fun loadLibrariesInternal() {
         Log.d("InkFinDebug", "loadLibraries calling getLibrariesUseCase")
-        getLibrariesUseCase().collect { result ->
-            result.onSuccess { list ->
-                Log.d("InkFinDebug", "loadLibraries onSuccess: ${list.size} libraries loaded")
-                _uiState.update { it.copy(libraries = list) }
-            }.onFailure { error ->
-                Log.e("InkFinDebug", "loadLibraries onFailure: ${error.localizedMessage}", error)
-                _uiState.update { it.copy(errorMessage = error.localizedMessage) }
+        runCatching {
+            getLibrariesUseCase().collect { result ->
+                result.onSuccess { list ->
+                    Log.d("InkFinDebug", "loadLibraries onSuccess: ${list.size} libraries loaded")
+                    _uiState.update { it.copy(libraries = list) }
+                }.onFailure { error ->
+                    Log.e("InkFinDebug", "loadLibraries onFailure: ${error.localizedMessage}", error)
+                    _uiState.update { it.copy(errorMessage = error.localizedMessage) }
+                }
             }
         }
     }
@@ -332,20 +334,23 @@ class LibraryViewModel(
     private suspend fun refreshBooksInternal(markInitialLoadDone: Boolean = false) {
         Log.d("InkFinDebug", "refreshBooks starting in ViewModel")
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        val state = _uiState.value
-        fetchAuthorsInternal()
-        val result = getBooksUseCase.refresh(state.selectedLibraryId, state.query.takeIf { it.isNotBlank() })
-        result.onSuccess {
-            Log.d("InkFinDebug", "refreshBooks onSuccess in ViewModel")
-        }.onFailure { error ->
-            Log.e("InkFinDebug", "refreshBooks onFailure in ViewModel: ${error.localizedMessage}", error)
-            _uiState.update { it.copy(errorMessage = error.localizedMessage) }
-        }
-        _uiState.update {
-            it.copy(
-                isLoading = false,
-                isInitialLoading = !markInitialLoadDone && it.isInitialLoading
-            )
+        try {
+            val state = _uiState.value
+            runCatching { fetchAuthorsInternal() }
+            val result = getBooksUseCase.refresh(state.selectedLibraryId, state.query.takeIf { it.isNotBlank() })
+            result.onSuccess {
+                Log.d("InkFinDebug", "refreshBooks onSuccess in ViewModel")
+            }.onFailure { error ->
+                Log.e("InkFinDebug", "refreshBooks onFailure in ViewModel: ${error.localizedMessage}", error)
+                _uiState.update { it.copy(errorMessage = error.localizedMessage) }
+            }
+        } finally {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isInitialLoading = if (markInitialLoadDone) false else it.isInitialLoading
+                )
+            }
         }
     }
 }

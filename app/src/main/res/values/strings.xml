@@ -56,6 +56,7 @@
     <string name="btn_retry">Retry</string>
 
     <string name="title_book_details">Book Details</string>
+    <string name="placeholder_select_book">Select a book to view details</string>
     <string name="action_back">Back</string>
     <string name="label_series">Series: %1$s</string>
     <string name="label_authors">Authors: %1$s</string>
