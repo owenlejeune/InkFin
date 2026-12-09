@@ -11,20 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.owenlejeune.inkfin.OnboardingActivity
-import com.owenlejeune.inkfin.core.client.JellyfinApiService
-import com.owenlejeune.inkfin.core.data.dataloader.BookFileLoader
-import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
-import com.owenlejeune.inkfin.core.data.repository.AuthRepositoryImpl
-import com.owenlejeune.inkfin.core.data.repository.BookCache
-import com.owenlejeune.inkfin.core.data.repository.BookReaderRepositoryImpl
-import com.owenlejeune.inkfin.core.data.repository.LibraryRepositoryImpl
-import com.owenlejeune.inkfin.core.data.usecase.AuthenticateUseCase
-import com.owenlejeune.inkfin.core.data.usecase.GetBooksUseCase
-import com.owenlejeune.inkfin.core.data.usecase.GetLibrariesUseCase
+import com.owenlejeune.inkfin.core.data.di.AppContainer
 import com.owenlejeune.inkfin.core.data.viewmodel.BookDetailViewModel
 import com.owenlejeune.inkfin.core.data.viewmodel.LibraryViewModel
 import com.owenlejeune.inkfin.core.data.viewmodel.ReaderViewModel
-import java.io.File
 
 sealed interface Screen {
     data object Library : Screen
@@ -35,31 +25,30 @@ sealed interface Screen {
 @Composable
 fun InkFinNavHost() {
     val context = LocalContext.current
-
-    val apiService = remember { JellyfinApiService() }
-    val bookCache = remember { BookCache() }
-    val prefsRepo = remember { UserPreferencesRepository(context) }
-    val bookFileLoader = remember { BookFileLoader(File(context.cacheDir, "books")) }
-
-    val authRepository = remember { AuthRepositoryImpl(apiService, prefsRepo) }
-    val libraryRepository = remember { LibraryRepositoryImpl(apiService, bookCache, prefsRepo) }
-    val readerRepository = remember { BookReaderRepositoryImpl(apiService, bookCache, prefsRepo, bookFileLoader) }
-
-    val authenticateUseCase = remember { AuthenticateUseCase(authRepository) }
-    val getLibrariesUseCase = remember { GetLibrariesUseCase(libraryRepository) }
-    val getBooksUseCase = remember { GetBooksUseCase(libraryRepository) }
+    val appContainer = remember(context) { AppContainer(context) }
 
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Library) }
 
     val libraryViewModel: LibraryViewModel = viewModel {
-        LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase, libraryRepository)
+        LibraryViewModel(
+            appContainer.getLibrariesUseCase,
+            appContainer.getBooksUseCase,
+            appContainer.authenticateUseCase,
+            appContainer.libraryRepository
+        )
     }
-    val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(readerRepository) }
-    val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(readerRepository, prefsRepo) }
+    val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(appContainer.readerRepository) }
+    val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(appContainer.readerRepository, appContainer.prefsRepo) }
 
     val libraryState by libraryViewModel.uiState.collectAsState()
     val booksState by libraryViewModel.books.collectAsState()
     val continueReadingState by libraryViewModel.continueReadingBooks.collectAsState()
+    val authorGroups by libraryViewModel.authorGroups.collectAsState()
+    val collectionGroups by libraryViewModel.collectionGroups.collectAsState()
+    val favoriteBooks by libraryViewModel.favoriteBooks.collectAsState()
+    val activeAuthorBooks by libraryViewModel.activeAuthorBooks.collectAsState()
+    val activeCollectionBooks by libraryViewModel.activeCollectionBooks.collectAsState()
+
     val detailState by detailViewModel.uiState.collectAsState()
     val readerState by readerViewModel.uiState.collectAsState()
 
@@ -69,6 +58,11 @@ fun InkFinNavHost() {
                 uiState = libraryState,
                 books = booksState,
                 continueReadingBooks = continueReadingState,
+                authorGroups = authorGroups,
+                collectionGroups = collectionGroups,
+                favoriteBooks = favoriteBooks,
+                activeAuthorBooks = activeAuthorBooks,
+                activeCollectionBooks = activeCollectionBooks,
                 onLibrarySelect = libraryViewModel::selectLibrary,
                 onQueryChange = libraryViewModel::onQueryChanged,
                 onViewModeSelect = libraryViewModel::setViewMode,

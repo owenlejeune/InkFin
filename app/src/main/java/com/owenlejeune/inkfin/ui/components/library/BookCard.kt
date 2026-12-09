@@ -13,25 +13,14 @@ fun BookCard(
     modifier: Modifier = Modifier,
     showProgressOverlay: Boolean = false
 ) {
-    val authorText = if (book.authors.isNotEmpty()) {
-        book.authors.joinToString(", ")
-    } else {
-        book.seriesName ?: ""
-    }
-    val progressFraction = when {
-        book.playedPercentage > 0.0 -> (book.playedPercentage / 100.0).toFloat().coerceIn(0.04f, 1f)
-        book.playbackPositionTicks > 0L -> 0.05f
-        else -> 0f
-    }
-
     LibraryCard(
         title = book.name,
-        subtitle = authorText,
+        subtitle = book.displayAuthor,
         imageUrl = book.coverUrl,
         fallbackIcon = Icons.Rounded.Book,
         onClick = onClick,
         modifier = modifier,
         showProgressOverlay = showProgressOverlay,
-        progressFraction = progressFraction
+        progressFraction = book.progressFraction
     )
 }

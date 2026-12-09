@@ -33,7 +33,16 @@ data class ReaderUiState(
     val isLoading: Boolean = false,
     val downloadProgress: Float? = null,
     val errorMessage: String? = null
-)
+) {
+    val displayPage: Int
+        get() = currentPageIndex + 1
+
+    val maxPage: Int
+        get() = totalPages.coerceAtLeast(1)
+
+    val downloadPercentageText: Int?
+        get() = downloadProgress?.let { (it * 100).toInt() }
+}
 
 class ReaderViewModel(
     private val readerRepository: BookReaderRepository,

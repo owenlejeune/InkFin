@@ -5,6 +5,7 @@ import com.owenlejeune.inkfin.core.client.JellyfinConfig
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
 import com.owenlejeune.inkfin.core.data.model.ServerConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class AuthRepositoryImpl(
     private val apiService: JellyfinApiService,
@@ -39,6 +40,27 @@ class AuthRepositoryImpl(
                 userId = userId
             )
         }
+    }
+
+    override suspend fun validateSession(): Boolean {
+        val serverConfig = preferencesRepository.serverConfigFlow.first()
+        val token = serverConfig.token
+        val userId = serverConfig.userId
+        val serverUrl = serverConfig.serverUrl
+
+        if (token.isNullOrEmpty() || userId.isNullOrEmpty() || serverUrl.isBlank()) {
+            return false
+        }
+
+        val config = JellyfinConfig(
+            serverUrl = serverUrl,
+            accessToken = token,
+            userId = userId
+        )
+
+        return runCatching {
+            apiService.getUserLibraries(config)
+        }.isSuccess
     }
 
     override suspend fun logout() {

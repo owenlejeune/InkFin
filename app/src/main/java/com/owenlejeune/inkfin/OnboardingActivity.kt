@@ -9,10 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.owenlejeune.inkfin.core.client.JellyfinApiService
-import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
-import com.owenlejeune.inkfin.core.data.repository.AuthRepositoryImpl
-import com.owenlejeune.inkfin.core.data.usecase.AuthenticateUseCase
+import com.owenlejeune.inkfin.core.data.di.AppContainer
 import com.owenlejeune.inkfin.core.data.viewmodel.LoginViewModel
 import com.owenlejeune.inkfin.ui.screens.LoginScreen
 import com.owenlejeune.inkfin.ui.theme.InkFinTheme
@@ -23,15 +20,12 @@ class OnboardingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val apiService = JellyfinApiService()
-        val prefsRepo = UserPreferencesRepository(applicationContext)
-        val authRepository = AuthRepositoryImpl(apiService, prefsRepo)
-        val authenticateUseCase = AuthenticateUseCase(authRepository)
+        val appContainer = AppContainer(applicationContext)
 
         setContent {
             InkFinTheme {
                 val loginViewModel: LoginViewModel = viewModel {
-                    LoginViewModel(authenticateUseCase)
+                    LoginViewModel(appContainer.authenticateUseCase)
                 }
                 val uiState by loginViewModel.uiState.collectAsState()
 

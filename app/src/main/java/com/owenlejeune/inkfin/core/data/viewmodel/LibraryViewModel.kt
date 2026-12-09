@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -109,8 +111,8 @@ class LibraryViewModel(
                             when (state.sortOption) {
                                 SortOption.NAME_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName }
                                 SortOption.NAME_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName }
-                                SortOption.AUTHOR_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
-                                SortOption.AUTHOR_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
+                                SortOption.AUTHOR_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayAuthor }
+                                SortOption.AUTHOR_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.displayAuthor }
                                 SortOption.PROGRESS_DESC -> compareByDescending { it.playedPercentage }
                             }
                         )
@@ -124,6 +126,53 @@ class LibraryViewModel(
             getBooksUseCase.continueReading(state.selectedLibraryId)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val authorGroups: StateFlow<List<AuthorGroup>> = books
+        .map { rawBooks ->
+            rawBooks.flatMap { book ->
+                if (book.authors.isNotEmpty()) {
+                    book.authors.map { author -> author to book }
+                } else {
+                    listOf((book.seriesName?.ifBlank { null } ?: "Unknown Author") to book)
+                }
+            }.groupBy({ it.first }, { it.second })
+                .map { (author, authorBooks) -> AuthorGroup(authorName = author, books = authorBooks.distinctBy { it.id }) }
+                .sortedBy { it.authorName.lowercase() }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val collectionGroups: StateFlow<List<CollectionGroup>> = books
+        .map { rawBooks ->
+            rawBooks.mapNotNull { book ->
+                val coll = book.seriesName?.takeIf { it.isNotBlank() } ?: book.tags.firstOrNull()?.takeIf { it.isNotBlank() }
+                if (coll != null) coll to book else null
+            }.groupBy({ it.first }, { it.second })
+                .map { (coll, collBooks) -> CollectionGroup(collectionName = coll, books = collBooks.distinctBy { it.id }) }
+                .sortedBy { it.collectionName.lowercase() }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val favoriteBooks: StateFlow<List<Book>> = books
+        .map { rawBooks -> rawBooks.filter { it.isFavorite } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeAuthorBooks: StateFlow<List<Book>> = combine(books, _uiState.map { it.selectedAuthor }.distinctUntilChanged()) { rawBooks, selectedAuthor ->
+        if (selectedAuthor != null) {
+            rawBooks.filter { book ->
+                book.authors.any { it.equals(selectedAuthor, ignoreCase = true) } ||
+                    (book.authors.isEmpty() && book.seriesName?.equals(selectedAuthor, ignoreCase = true) == true)
+            }
+        } else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeCollectionBooks: StateFlow<List<Book>> = combine(books, _uiState.map { it.selectedCollection }.distinctUntilChanged()) { rawBooks, selectedCollection ->
+        if (selectedCollection != null) {
+            rawBooks.filter { book ->
+                book.seriesName?.equals(selectedCollection, ignoreCase = true) == true ||
+                    book.tags.any { it.equals(selectedCollection, ignoreCase = true) }
+            }
+        } else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch {

@@ -78,6 +78,11 @@ fun LibraryScreen(
     uiState: LibraryUiState,
     books: List<Book>,
     continueReadingBooks: List<Book> = emptyList(),
+    authorGroups: List<AuthorGroup> = emptyList(),
+    collectionGroups: List<CollectionGroup> = emptyList(),
+    favoriteBooks: List<Book> = emptyList(),
+    activeAuthorBooks: List<Book> = emptyList(),
+    activeCollectionBooks: List<Book> = emptyList(),
     onLibrarySelect: (String?) -> Unit,
     onQueryChange: (String) -> Unit,
     onViewModeSelect: (LibraryViewMode) -> Unit = {},
@@ -112,49 +117,6 @@ fun LibraryScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
-    }
-
-    val authorGroups = remember(books) {
-        books.flatMap { book ->
-            if (book.authors.isNotEmpty()) {
-                book.authors.map { author -> author to book }
-            } else {
-                listOf((book.seriesName?.ifBlank { null } ?: "Unknown Author") to book)
-            }
-        }.groupBy({ it.first }, { it.second })
-            .map { (author, authorBooks) -> AuthorGroup(authorName = author, books = authorBooks.distinctBy { it.id }) }
-            .sortedBy { it.authorName.lowercase() }
-    }
-
-    val collectionGroups = remember(books) {
-        books.mapNotNull { book ->
-            val coll = book.seriesName?.takeIf { it.isNotBlank() } ?: book.tags.firstOrNull()?.takeIf { it.isNotBlank() }
-            if (coll != null) coll to book else null
-        }.groupBy({ it.first }, { it.second })
-            .map { (coll, collBooks) -> CollectionGroup(collectionName = coll, books = collBooks.distinctBy { it.id }) }
-            .sortedBy { it.collectionName.lowercase() }
-    }
-
-    val favoriteBooks = remember(books) {
-        books.filter { it.isFavorite }
-    }
-
-    val activeAuthorBooks = remember(books, uiState.selectedAuthor) {
-        if (uiState.selectedAuthor != null) {
-            books.filter { book ->
-                book.authors.any { it.equals(uiState.selectedAuthor, ignoreCase = true) } ||
-                        (book.authors.isEmpty() && book.seriesName?.equals(uiState.selectedAuthor, ignoreCase = true) == true)
-            }
-        } else emptyList()
-    }
-
-    val activeCollectionBooks = remember(books, uiState.selectedCollection) {
-        if (uiState.selectedCollection != null) {
-            books.filter { book ->
-                book.seriesName?.equals(uiState.selectedCollection, ignoreCase = true) == true ||
-                        book.tags.any { it.equals(uiState.selectedCollection, ignoreCase = true) }
-            }
-        } else emptyList()
     }
 
     Scaffold(

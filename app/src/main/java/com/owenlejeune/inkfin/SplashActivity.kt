@@ -18,15 +18,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.owenlejeune.inkfin.core.client.JellyfinApiService
-import com.owenlejeune.inkfin.core.client.JellyfinConfig
-import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.owenlejeune.inkfin.core.data.di.AppContainer
+import com.owenlejeune.inkfin.core.data.viewmodel.SplashDestination
+import com.owenlejeune.inkfin.core.data.viewmodel.SplashViewModel
 import com.owenlejeune.inkfin.ui.theme.InkFinTheme
-import kotlinx.coroutines.flow.first
 
 @SuppressLint("CustomSplashScreen")
 class SplashActivity : ComponentActivity() {
@@ -35,37 +37,27 @@ class SplashActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val apiService = JellyfinApiService()
-        val prefsRepo = UserPreferencesRepository(applicationContext)
+        val appContainer = AppContainer(applicationContext)
 
         setContent {
             InkFinTheme {
-                LaunchedEffect(Unit) {
-                    val serverConfig = prefsRepo.serverConfigFlow.first()
-                    val token = serverConfig.token
-                    val userId = serverConfig.userId
-                    val serverUrl = serverConfig.serverUrl
+                val splashViewModel: SplashViewModel = viewModel {
+                    SplashViewModel(appContainer.validateSessionUseCase)
+                }
+                val destination by splashViewModel.destination.collectAsState()
 
-                    if (!token.isNullOrEmpty() && !userId.isNullOrEmpty() && serverUrl.isNotBlank()) {
-                        val config = JellyfinConfig(
-                            serverUrl = serverUrl,
-                            accessToken = token,
-                            userId = userId
-                        )
-
-                        val isValid = runCatching {
-                            apiService.getUserLibraries(config)
-                        }.isSuccess
-
-                        if (isValid) {
+                LaunchedEffect(destination) {
+                    when (destination) {
+                        SplashDestination.MAIN -> {
                             startActivity(Intent(this@SplashActivity, MainActivity::class.java))
-                        } else {
-                            startActivity(Intent(this@SplashActivity, OnboardingActivity::class.java))
+                            finish()
                         }
-                    } else {
-                        startActivity(Intent(this@SplashActivity, OnboardingActivity::class.java))
+                        SplashDestination.ONBOARDING -> {
+                            startActivity(Intent(this@SplashActivity, OnboardingActivity::class.java))
+                            finish()
+                        }
+                        SplashDestination.LOADING -> { /* Stay on splash screen */ }
                     }
-                    finish()
                 }
 
                 SplashScreenContent()

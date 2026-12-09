@@ -98,15 +98,15 @@ fun ReaderScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val progress = uiState.downloadProgress
-                        if (progress != null && progress in 0.01f..0.99f) {
+                        val progressPct = uiState.downloadPercentageText
+                        if (progressPct != null && progressPct in 1..99) {
                             CircularProgressIndicator(
-                                progress = { progress },
+                                progress = { uiState.downloadProgress ?: 0f },
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = stringResource(R.string.label_downloading_book, (progress * 100).toInt()),
+                                text = stringResource(R.string.label_downloading_book, progressPct),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White
                             )
@@ -235,9 +235,6 @@ fun ReaderScreen(
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val displayPage = uiState.currentPageIndex + 1
-                    val maxPage = uiState.totalPages.coerceAtLeast(1)
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -246,8 +243,8 @@ fun ReaderScreen(
                         Text(
                             text = stringResource(
                                 R.string.label_page_indicator,
-                                displayPage,
-                                maxPage
+                                uiState.displayPage,
+                                uiState.maxPage
                             ),
                             style = MaterialTheme.typography.bodyMediumEmphasized,
                             color = Color.White
@@ -262,12 +259,12 @@ fun ReaderScreen(
                         }
                     }
 
-                    if (maxPage > 1) {
+                    if (uiState.maxPage > 1) {
                         Slider(
-                            value = uiState.currentPageIndex.toFloat().coerceIn(0f, (maxPage - 1).toFloat()),
+                            value = uiState.currentPageIndex.toFloat().coerceIn(0f, (uiState.maxPage - 1).toFloat()),
                             onValueChange = { onSeekToPage(it.toInt()) },
-                            valueRange = 0f..(maxPage - 1).toFloat(),
-                            steps = if (maxPage <= 150) (maxPage - 2).coerceAtLeast(0) else 0,
+                            valueRange = 0f..(uiState.maxPage - 1).toFloat(),
+                            steps = if (uiState.maxPage <= 150) (uiState.maxPage - 2).coerceAtLeast(0) else 0,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

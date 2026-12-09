@@ -39,4 +39,27 @@ data class Book(
 
     val isInProgress: Boolean
         get() = !isPlayed && (playbackPositionTicks > 0L || (playedPercentage > 0.0 && playedPercentage < 100.0))
+
+    val displayAuthor: String
+        get() = if (authors.isNotEmpty()) {
+            authors.joinToString(", ")
+        } else {
+            seriesName ?: ""
+        }
+
+    val progressFraction: Float
+        get() = when {
+            playedPercentage > 0.0 -> (playedPercentage / 100.0).toFloat().coerceIn(0.04f, 1f)
+            playbackPositionTicks > 0L -> 0.05f
+            else -> 0f
+        }
+
+    val displayProgressPercent: Int
+        get() = if (playedPercentage > 0.0) {
+            playedPercentage.toInt().coerceIn(1, 100)
+        } else if (playbackPositionTicks > 0L) {
+            1
+        } else {
+            0
+        }
 }

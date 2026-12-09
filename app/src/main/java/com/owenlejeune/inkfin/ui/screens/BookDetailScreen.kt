@@ -137,7 +137,7 @@ fun BookDetailScreen(
                         if (book.authors.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = stringResource(R.string.label_authors, book.authors.joinToString(", ")),
+                                text = stringResource(R.string.label_authors, book.displayAuthor),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -152,21 +152,16 @@ fun BookDetailScreen(
                             )
                         }
 
-                        if (book.playedPercentage > 0.0 || book.playbackPositionTicks > 0L) {
-                            val displayPercent = if (book.playedPercentage > 0.0) {
-                                book.playedPercentage.toInt().coerceIn(1, 100)
-                            } else {
-                                1
-                            }
+                        if (book.displayProgressPercent > 0) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = stringResource(R.string.label_progress_percent, displayPercent),
+                                text = stringResource(R.string.label_progress_percent, book.displayProgressPercent),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             LinearProgressIndicator(
-                                progress = { (displayPercent / 100.0).toFloat() },
+                                progress = { (book.displayProgressPercent / 100.0).toFloat() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
