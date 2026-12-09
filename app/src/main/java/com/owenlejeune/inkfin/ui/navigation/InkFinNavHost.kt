@@ -72,6 +72,9 @@ fun InkFinNavHost() {
                 continueReadingBooks = continueReadingState,
                 onLibrarySelect = libraryViewModel::selectLibrary,
                 onQueryChange = libraryViewModel::onQueryChanged,
+                onSortOptionSelect = libraryViewModel::setSortOption,
+                onFilterStatusSelect = libraryViewModel::setFilterStatus,
+                onResetFilterAndSort = libraryViewModel::resetFilterAndSort,
                 onRefresh = libraryViewModel::refreshBooks,
                 onForegroundResume = libraryViewModel::refreshContinueReading,
                 onBookClick = { book ->

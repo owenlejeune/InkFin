@@ -11,6 +11,21 @@
 
     <string name="title_library">InkFin Library</string>
     <string name="action_refresh">Refresh</string>
+    <string name="action_filter_sort">Filter &amp; Sort</string>
+    <string name="title_filter_and_sort">Filter &amp; Sort</string>
+    <string name="label_sort_by">Sort By</string>
+    <string name="label_filter_by">Status</string>
+    <string name="sort_name_asc">Title (A–Z)</string>
+    <string name="sort_name_desc">Title (Z–A)</string>
+    <string name="sort_author_asc">Author (A–Z)</string>
+    <string name="sort_author_desc">Author (Z–A)</string>
+    <string name="sort_progress_desc">Reading Progress</string>
+    <string name="filter_status_all">All Books</string>
+    <string name="filter_status_unread">Unread</string>
+    <string name="filter_status_in_progress">In Progress</string>
+    <string name="filter_status_completed">Completed</string>
+    <string name="filter_status_favorites">Favorites</string>
+    <string name="btn_reset">Reset</string>
     <string name="placeholder_search">Search books &amp; comics…</string>
     <string name="filter_all">All</string>
     <string name="section_continue_reading">Continue Reading</string>

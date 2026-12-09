@@ -19,10 +19,30 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+import kotlinx.coroutines.flow.map
+
+enum class SortOption {
+    NAME_ASC,
+    NAME_DESC,
+    AUTHOR_ASC,
+    AUTHOR_DESC,
+    PROGRESS_DESC
+}
+
+enum class FilterStatus {
+    ALL,
+    UNREAD,
+    IN_PROGRESS,
+    COMPLETED,
+    FAVORITES
+}
+
 data class LibraryUiState(
     val libraries: List<Library> = emptyList(),
     val selectedLibraryId: String? = null,
     val query: String = "",
+    val sortOption: SortOption = SortOption.NAME_ASC,
+    val filterStatus: FilterStatus = FilterStatus.ALL,
     val isInitialLoading: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
@@ -42,6 +62,27 @@ class LibraryViewModel(
         .flatMapLatest { state ->
             Log.d("InkFinDebug", "flatMapLatest books: selectedLibraryId=${state.selectedLibraryId}, query=${state.query}")
             getBooksUseCase(state.selectedLibraryId, state.query)
+                .map { rawList ->
+                    rawList
+                        .filter { book ->
+                            when (state.filterStatus) {
+                                FilterStatus.ALL -> true
+                                FilterStatus.UNREAD -> book.playedPercentage <= 0.0 && book.playbackPositionTicks == 0L
+                                FilterStatus.IN_PROGRESS -> (book.playedPercentage > 0.0 && book.playedPercentage < 100.0) || (book.playbackPositionTicks > 0L && book.playedPercentage < 100.0)
+                                FilterStatus.COMPLETED -> book.playedPercentage >= 100.0
+                                FilterStatus.FAVORITES -> book.isFavorite
+                            }
+                        }
+                        .sortedWith(
+                            when (state.sortOption) {
+                                SortOption.NAME_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                                SortOption.NAME_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name }
+                                SortOption.AUTHOR_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
+                                SortOption.AUTHOR_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
+                                SortOption.PROGRESS_DESC -> compareByDescending { it.playedPercentage }
+                            }
+                        )
+                }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -89,6 +130,18 @@ class LibraryViewModel(
                 _uiState.update { it.copy(errorMessage = error.localizedMessage) }
             }
         }
+    }
+
+    fun setSortOption(option: SortOption) {
+        _uiState.update { it.copy(sortOption = option) }
+    }
+
+    fun setFilterStatus(status: FilterStatus) {
+        _uiState.update { it.copy(filterStatus = status) }
+    }
+
+    fun resetFilterAndSort() {
+        _uiState.update { it.copy(sortOption = SortOption.NAME_ASC, filterStatus = FilterStatus.ALL) }
     }
 
     fun selectLibrary(libraryId: String?) {
