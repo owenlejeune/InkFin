@@ -16,7 +16,7 @@
         android:theme="@style/Theme.InkFin">
 
         <activity
-            android:name=".ui.splash.SplashActivity"
+            android:name=".SplashActivity"
             android:exported="true"
             android:theme="@style/Theme.InkFin">
             <intent-filter>
@@ -26,7 +26,7 @@
         </activity>
 
         <activity
-            android:name=".ui.auth.OnboardingActivity"
+            android:name=".OnboardingActivity"
             android:exported="false"
             android:theme="@style/Theme.InkFin"
             android:windowSoftInputMode="adjustResize" />

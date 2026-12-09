@@ -1,6 +1,6 @@
 package com.owenlejeune.inkfin.core.data.repository
 
-import com.owenlejeune.inkfin.core.domain.model.Book
+import com.owenlejeune.inkfin.core.data.model.Book
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +34,6 @@ class BookCache {
 
     fun upsertBook(book: Book) {
         val existing = getById(book.id)
-        // Never clobber known active reading progress with a stale 0-tick remote response unless marked played
         val merged = if (existing != null && existing.isInProgress && !book.isPlayed && !book.isInProgress) {
             book.copy(
                 playbackPositionTicks = existing.playbackPositionTicks,

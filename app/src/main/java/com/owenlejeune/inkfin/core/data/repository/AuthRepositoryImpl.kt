@@ -1,10 +1,9 @@
 package com.owenlejeune.inkfin.core.data.repository
 
+import com.owenlejeune.inkfin.core.client.JellyfinApiService
+import com.owenlejeune.inkfin.core.client.JellyfinConfig
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
-import com.owenlejeune.inkfin.core.domain.model.ServerConfig
-import com.owenlejeune.inkfin.core.domain.repository.AuthRepository
-import com.owenlejeune.inkfin.core.network.JellyfinApiService
-import com.owenlejeune.inkfin.core.network.JellyfinConfig
+import com.owenlejeune.inkfin.core.data.model.ServerConfig
 import kotlinx.coroutines.flow.Flow
 
 class AuthRepositoryImpl(

@@ -1,15 +1,15 @@
 package com.owenlejeune.inkfin.core.data.repository
 
 import android.util.Log
+import com.owenlejeune.inkfin.core.client.JellyfinApiService
+import com.owenlejeune.inkfin.core.client.JellyfinConfig
+import com.owenlejeune.inkfin.core.client.model.JellyfinItemDto
+import com.owenlejeune.inkfin.core.data.dataloader.BookFileLoader
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
-import com.owenlejeune.inkfin.core.data.loader.BookFileLoader
-import com.owenlejeune.inkfin.core.domain.model.Book
-import com.owenlejeune.inkfin.core.domain.model.BookContent
-import com.owenlejeune.inkfin.core.domain.model.ComicPage
-import com.owenlejeune.inkfin.core.domain.model.ReadingProgress
-import com.owenlejeune.inkfin.core.domain.repository.BookReaderRepository
-import com.owenlejeune.inkfin.core.network.JellyfinApiService
-import com.owenlejeune.inkfin.core.network.JellyfinConfig
+import com.owenlejeune.inkfin.core.data.model.Book
+import com.owenlejeune.inkfin.core.data.model.BookContent
+import com.owenlejeune.inkfin.core.data.model.ComicPage
+import com.owenlejeune.inkfin.core.data.model.ReadingProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -37,7 +37,7 @@ class BookReaderRepositoryImpl(
                 userId = serverConfig.userId
             )
             val remoteResult = runCatching {
-                val dto = apiService.getItemDetails(config, bookId)
+                val dto: JellyfinItemDto = apiService.getItemDetails(config, bookId)
                 val primaryTag = dto.imageTags?.get("Primary")
                 val coverUrl = if (primaryTag != null) {
                     apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
@@ -201,9 +201,6 @@ class BookReaderRepositoryImpl(
         totalPages: Int,
         isEpub: Boolean
     ): Result<Unit> {
-        // Report paused session progress + direct UserData update rather than `/Sessions/Playing/Stopped`,
-        // because Jellyfin's `OnPlaybackStopped` resets `PlaybackPositionTicks = 0` when book ticks are
-        // below video `MinResumeDurationSeconds`.
         return syncProgress(
             bookId = bookId,
             currentPage = currentPage,
@@ -236,7 +233,6 @@ class BookReaderRepositoryImpl(
             val positionTicks = computePositionTicks(currentPage, totalPages, isEpub)
             val isCompleted = totalPages > 1 && currentPage >= totalPages - 1
 
-            // Update in-memory cache synchronously first so UI navigation immediately sees the latest state
             bookCache.updateReadingProgress(
                 id = bookId,
                 positionTicks = positionTicks,

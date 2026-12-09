@@ -1,24 +1,23 @@
 package com.owenlejeune.inkfin.core.data.repository
 
 import android.util.Log
+import com.owenlejeune.inkfin.core.client.JellyfinApiService
+import com.owenlejeune.inkfin.core.client.JellyfinConfig
+import com.owenlejeune.inkfin.core.client.model.JellyfinItemDto
 import com.owenlejeune.inkfin.core.data.datastore.LocalBookProgress
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
-import com.owenlejeune.inkfin.core.domain.model.Book
-import com.owenlejeune.inkfin.core.domain.model.Library
-import com.owenlejeune.inkfin.core.domain.model.ReadingProgress
-import com.owenlejeune.inkfin.core.domain.repository.LibraryRepository
-import com.owenlejeune.inkfin.core.network.JellyfinApiService
-import com.owenlejeune.inkfin.core.network.JellyfinConfig
-import com.owenlejeune.inkfin.core.network.model.JellyfinItemDto
+import com.owenlejeune.inkfin.core.data.model.AuthorPerson
+import com.owenlejeune.inkfin.core.data.model.Book
+import com.owenlejeune.inkfin.core.data.model.CollectionItem
+import com.owenlejeune.inkfin.core.data.model.FolderItem
+import com.owenlejeune.inkfin.core.data.model.Library
+import com.owenlejeune.inkfin.core.data.model.ReadingProgress
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import com.owenlejeune.inkfin.core.domain.model.AuthorPerson
-import com.owenlejeune.inkfin.core.domain.model.CollectionItem
-import com.owenlejeune.inkfin.core.domain.model.FolderItem
 
 class LibraryRepositoryImpl(
     private val apiService: JellyfinApiService,
@@ -295,9 +294,9 @@ class LibraryRepositoryImpl(
                 }
 
                 val books = rawItemsWithLibrary
-                    .filter { [_, dto] -> isSupportedBookItem(dto) }
-                    .distinctBy { [_, dto] -> dto.id }
-                    .map { [libId, dto] ->
+                    .filter { (_, dto) -> isSupportedBookItem(dto) }
+                    .distinctBy { (_, dto) -> dto.id }
+                    .map { (libId, dto) ->
                         mapDtoToEnrichedBook(config, dto, libId, localProgressMap, previousById[dto.id])
                     }
                     .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName })
@@ -390,7 +389,6 @@ class LibraryRepositoryImpl(
             }
         }
 
-        // Retain any currently cached in-progress resume books first (preserves recency order when returning from reader)
         for (book in existingResumeBooks) {
             val latest = knownBooks.find { it.id == book.id } ?: book
             if (latest.isInProgress && includedIds.add(latest.id)) {
@@ -398,7 +396,6 @@ class LibraryRepositoryImpl(
             }
         }
 
-        // Include any in-progress books from the library fetch that Jellyfin omitted from `/Resume`
         for (book in knownBooks) {
             if (book.isInProgress && includedIds.add(book.id)) {
                 combined += book
