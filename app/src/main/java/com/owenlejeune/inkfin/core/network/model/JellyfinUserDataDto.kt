@@ -10,5 +10,6 @@ data class JellyfinUserDataDto(
     @SerialName("IsFavorite") val isFavorite: Boolean = false,
     @SerialName("PlayedPercentage") val playedPercentage: Double? = null,
     @SerialName("Played") val played: Boolean = false,
+    @SerialName("UnplayedItemCount") val unplayedItemCount: Int? = null,
     @SerialName("Key") val key: String? = null
 )

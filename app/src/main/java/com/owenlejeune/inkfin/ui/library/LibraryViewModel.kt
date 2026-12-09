@@ -18,8 +18,30 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
+import com.owenlejeune.inkfin.core.domain.model.AuthorPerson
+import com.owenlejeune.inkfin.core.domain.model.CollectionItem
+import com.owenlejeune.inkfin.core.domain.model.FolderItem
+import com.owenlejeune.inkfin.core.domain.repository.LibraryRepository
 import kotlinx.coroutines.flow.map
+
+enum class LibraryViewMode {
+    BOOKS,
+    AUTHORS,
+    FOLDERS,
+    COLLECTIONS,
+    FAVORITES
+}
+
+data class AuthorGroup(
+    val authorName: String,
+    val imageUrl: String? = null,
+    val books: List<Book> = emptyList()
+)
+
+data class CollectionGroup(
+    val collectionName: String,
+    val books: List<Book>
+)
 
 enum class SortOption {
     NAME_ASC,
@@ -42,8 +64,16 @@ data class LibraryUiState(
     val selectedLibraryId: String? = null,
     val query: String = "",
     val username: String = "",
+    val viewMode: LibraryViewMode = LibraryViewMode.BOOKS,
+    val selectedAuthor: String? = null,
+    val selectedCollection: String? = null,
+    val selectedFolderId: String? = null,
+    val selectedFolderName: String? = null,
+    val folderItems: List<FolderItem> = emptyList(),
+    val collectionItems: List<CollectionItem> = emptyList(),
     val sortOption: SortOption = SortOption.NAME_ASC,
     val filterStatus: FilterStatus = FilterStatus.ALL,
+    val authorPersons: List<AuthorPerson> = emptyList(),
     val isInitialLoading: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
@@ -53,7 +83,8 @@ data class LibraryUiState(
 class LibraryViewModel(
     private val getLibrariesUseCase: GetLibrariesUseCase,
     private val getBooksUseCase: GetBooksUseCase,
-    private val authenticateUseCase: AuthenticateUseCase
+    private val authenticateUseCase: AuthenticateUseCase,
+    private val libraryRepository: LibraryRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
@@ -134,6 +165,72 @@ class LibraryViewModel(
         }
     }
 
+    fun setViewMode(mode: LibraryViewMode) {
+        _uiState.update {
+            it.copy(
+                viewMode = mode,
+                selectedAuthor = null,
+                selectedCollection = null,
+                selectedFolderId = null,
+                selectedFolderName = null
+            )
+        }
+        when (mode) {
+            LibraryViewMode.AUTHORS -> {
+                if (_uiState.value.authorPersons.isEmpty()) {
+                    viewModelScope.launch { fetchAuthorsInternal() }
+                }
+            }
+            LibraryViewMode.FOLDERS -> {
+                viewModelScope.launch { fetchFolderItemsInternal() }
+            }
+            LibraryViewMode.COLLECTIONS -> {
+                viewModelScope.launch { fetchCollectionsInternal() }
+            }
+            else -> {}
+        }
+    }
+
+    private suspend fun fetchCollectionsInternal() {
+        val state = _uiState.value
+        val result = libraryRepository.getCollections(state.selectedLibraryId)
+        result.onSuccess { list ->
+            _uiState.update { it.copy(collectionItems = list) }
+        }.onFailure { e ->
+            Log.e("InkFinDebug", "fetchCollectionsInternal error", e)
+        }
+    }
+
+    fun selectFolder(folderId: String?, folderName: String?) {
+        _uiState.update {
+            it.copy(
+                selectedFolderId = folderId,
+                selectedFolderName = folderName
+            )
+        }
+        viewModelScope.launch {
+            fetchFolderItemsInternal()
+        }
+    }
+
+    private suspend fun fetchFolderItemsInternal() {
+        val state = _uiState.value
+        val result = libraryRepository.getFolderItems(state.selectedLibraryId, state.selectedFolderId)
+        result.onSuccess { list ->
+            _uiState.update { it.copy(folderItems = list) }
+        }.onFailure { e ->
+            Log.e("InkFinDebug", "fetchFolderItemsInternal error", e)
+        }
+    }
+
+    fun selectAuthor(authorName: String?) {
+        _uiState.update { it.copy(selectedAuthor = authorName) }
+    }
+
+    fun selectCollection(collectionName: String?) {
+        _uiState.update { it.copy(selectedCollection = collectionName) }
+    }
+
     fun setSortOption(option: SortOption) {
         _uiState.update { it.copy(sortOption = option) }
     }
@@ -176,10 +273,18 @@ class LibraryViewModel(
         }
     }
 
+    private suspend fun fetchAuthorsInternal() {
+        val result = libraryRepository.getAuthors(_uiState.value.selectedLibraryId)
+        result.onSuccess { list ->
+            _uiState.update { it.copy(authorPersons = list) }
+        }
+    }
+
     private suspend fun refreshBooksInternal(markInitialLoadDone: Boolean = false) {
         Log.d("InkFinDebug", "refreshBooks starting in ViewModel")
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         val state = _uiState.value
+        fetchAuthorsInternal()
         val result = getBooksUseCase.refresh(state.selectedLibraryId, state.query.takeIf { it.isNotBlank() })
         result.onSuccess {
             Log.d("InkFinDebug", "refreshBooks onSuccess in ViewModel")

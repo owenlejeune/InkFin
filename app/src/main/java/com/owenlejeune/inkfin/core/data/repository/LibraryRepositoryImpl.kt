@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import com.owenlejeune.inkfin.core.domain.model.AuthorPerson
+import com.owenlejeune.inkfin.core.domain.model.CollectionItem
+import com.owenlejeune.inkfin.core.domain.model.FolderItem
 
 class LibraryRepositoryImpl(
     private val apiService: JellyfinApiService,
@@ -126,6 +129,120 @@ class LibraryRepositoryImpl(
                     book.libraryId == libraryId ||
                     book.parentId == libraryId
             }
+        }
+    }
+
+    override suspend fun getAuthors(libraryId: String?): Result<List<AuthorPerson>> {
+        return runCatching {
+            val config = requireJellyfinConfig().getOrThrow()
+            val response = apiService.getAuthors(config, parentId = libraryId)
+            response.items.map { dto ->
+                val primaryTag = dto.imageTags?.get("Primary")
+                val imageUrl = if (primaryTag != null) {
+                    apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
+                } else null
+                AuthorPerson(
+                    id = dto.id,
+                    name = dto.name ?: "Unknown Author",
+                    imageUrl = imageUrl
+                )
+            }
+        }
+    }
+
+    override suspend fun getFolderItems(libraryId: String?, parentFolderId: String?): Result<List<FolderItem>> {
+        return runCatching {
+            val config = requireJellyfinConfig().getOrThrow()
+            val targetParentId = parentFolderId?.ifEmpty { null } ?: libraryId?.ifEmpty { null }
+            val response = apiService.getLibraryItems(
+                config = config,
+                parentId = targetParentId,
+                includeItemTypes = "Folder,AudioBook,Book",
+                sortBy = "SortName",
+                sortOrder = "Ascending",
+                recursive = false
+            )
+
+            val localProgressMap = preferencesRepository.localBookProgressFlow.first()
+            val previousById = (bookCache.currentBooks + bookCache.currentResumeBooks).associateBy { it.id }
+
+            response.items.map { dto ->
+                val primaryTag = dto.imageTags?.get("Primary")
+                val coverUrl = if (primaryTag != null) {
+                    apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
+                } else null
+
+                val isFolderItem = dto.isFolder == true || dto.type.equals("Folder", ignoreCase = true) || dto.type.equals("BoxSet", ignoreCase = true)
+
+                if (isFolderItem) {
+                    FolderItem(
+                        id = dto.id,
+                        name = dto.name ?: "Folder",
+                        isFolder = true,
+                        unplayedCount = dto.userData?.unplayedItemCount ?: 0,
+                        coverUrl = coverUrl
+                    )
+                } else {
+                    val book = mapDtoToEnrichedBook(config, dto, libraryId, localProgressMap, previousById[dto.id])
+                    FolderItem(
+                        id = dto.id,
+                        name = dto.name ?: "Book",
+                        isFolder = false,
+                        coverUrl = coverUrl ?: book.coverUrl,
+                        book = book
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun getCollections(libraryId: String?): Result<List<CollectionItem>> {
+        return runCatching {
+            val config = requireJellyfinConfig().getOrThrow()
+            val rawItems: List<JellyfinItemDto> = if (!libraryId.isNullOrEmpty()) {
+                val response = apiService.getLibraryItems(
+                    config = config,
+                    parentId = libraryId,
+                    includeItemTypes = "BoxSet",
+                    sortBy = "SortName",
+                    sortOrder = "Ascending",
+                    recursive = true
+                )
+                response.items
+            } else {
+                val libraries = cachedLibraries.ifEmpty {
+                    runCatching { fetchMatchedLibraries(config) }.getOrDefault(emptyList())
+                }
+                if (libraries.isNotEmpty()) {
+                    libraries.flatMap { lib ->
+                        val response = apiService.getLibraryItems(
+                            config = config,
+                            parentId = lib.id,
+                            includeItemTypes = "BoxSet",
+                            sortBy = "SortName",
+                            sortOrder = "Ascending",
+                            recursive = true
+                        )
+                        response.items
+                    }.distinctBy { it.id }
+                } else {
+                    emptyList()
+                }
+            }
+
+            rawItems.map { dto ->
+                val primaryTag = dto.imageTags?.get("Primary")
+                val coverUrl = if (primaryTag != null) {
+                    apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
+                } else null
+
+                CollectionItem(
+                    id = dto.id,
+                    name = dto.name ?: "Collection",
+                    unplayedCount = dto.userData?.unplayedItemCount ?: 0,
+                    coverUrl = coverUrl
+                )
+            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,9 +57,13 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MenuDefaults
 import com.owenlejeune.inkfin.ui.library.components.AppBarSearchField
+import com.owenlejeune.inkfin.ui.library.components.AuthorCard
 import com.owenlejeune.inkfin.ui.library.components.BookCard
+import com.owenlejeune.inkfin.ui.library.components.CollectionCard
 import com.owenlejeune.inkfin.ui.library.components.ContinueReadingCard
 import com.owenlejeune.inkfin.ui.library.components.FilterSortBottomSheetContent
+import com.owenlejeune.inkfin.ui.library.components.FolderCard
+import com.owenlejeune.inkfin.ui.library.components.LibraryHeaderMenu
 import com.owenlejeune.inkfin.ui.library.components.LibraryLoadingSkeleton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -69,6 +74,10 @@ fun LibraryScreen(
     continueReadingBooks: List<Book> = emptyList(),
     onLibrarySelect: (String?) -> Unit,
     onQueryChange: (String) -> Unit,
+    onViewModeSelect: (LibraryViewMode) -> Unit = {},
+    onAuthorSelect: (String?) -> Unit = {},
+    onCollectionSelect: (String?) -> Unit = {},
+    onFolderSelect: (String?, String?) -> Unit = { _, _ -> },
     onSortOptionSelect: (SortOption) -> Unit = {},
     onFilterStatusSelect: (FilterStatus) -> Unit = {},
     onResetFilterAndSort: () -> Unit = {},
@@ -97,6 +106,49 @@ fun LibraryScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    val authorGroups = remember(books) {
+        books.flatMap { book ->
+            if (book.authors.isNotEmpty()) {
+                book.authors.map { author -> author to book }
+            } else {
+                listOf((book.seriesName?.ifBlank { null } ?: "Unknown Author") to book)
+            }
+        }.groupBy({ it.first }, { it.second })
+            .map { [author, authorBooks] -> AuthorGroup(authorName = author, books = authorBooks.distinctBy { it.id }) }
+            .sortedBy { it.authorName.lowercase() }
+    }
+
+    val collectionGroups = remember(books) {
+        books.mapNotNull { book ->
+            val coll = book.seriesName?.takeIf { it.isNotBlank() } ?: book.tags.firstOrNull()?.takeIf { it.isNotBlank() }
+            if (coll != null) coll to book else null
+        }.groupBy({ it.first }, { it.second })
+            .map { [coll, collBooks] -> CollectionGroup(collectionName = coll, books = collBooks.distinctBy { it.id }) }
+            .sortedBy { it.collectionName.lowercase() }
+    }
+
+    val favoriteBooks = remember(books) {
+        books.filter { it.isFavorite }
+    }
+
+    val activeAuthorBooks = remember(books, uiState.selectedAuthor) {
+        if (uiState.selectedAuthor != null) {
+            books.filter { book ->
+                book.authors.any { it.equals(uiState.selectedAuthor, ignoreCase = true) } ||
+                        (book.authors.isEmpty() && book.seriesName?.equals(uiState.selectedAuthor, ignoreCase = true) == true)
+            }
+        } else emptyList()
+    }
+
+    val activeCollectionBooks = remember(books, uiState.selectedCollection) {
+        if (uiState.selectedCollection != null) {
+            books.filter { book ->
+                book.seriesName?.equals(uiState.selectedCollection, ignoreCase = true) == true ||
+                        book.tags.any { it.equals(uiState.selectedCollection, ignoreCase = true) }
+            }
+        } else emptyList()
     }
 
     Scaffold(
@@ -213,7 +265,7 @@ fun LibraryScreen(
             )
         } else {
             val gridState = rememberLazyGridState()
-            val showContinueReading = uiState.query.isBlank() && continueReadingBooks.isNotEmpty()
+            val showContinueReading = uiState.query.isBlank() && continueReadingBooks.isNotEmpty() && uiState.selectedAuthor == null && uiState.selectedCollection == null
 
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
@@ -325,22 +377,167 @@ fun LibraryScreen(
                                         }
                                     }
                                 }
+                            }
 
-                                item(
-                                    key = "all_books_header",
-                                    span = { GridItemSpan(maxLineSpan) }
+                            item(
+                                key = "dynamic_library_header",
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.section_all_books),
-                                        style = MaterialTheme.typography.titleMediumEmphasized,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(top = 8.dp)
+                                    LibraryHeaderMenu(
+                                        currentViewMode = uiState.viewMode,
+                                        selectedAuthor = uiState.selectedAuthor,
+                                        selectedCollection = uiState.selectedCollection,
+                                        selectedFolderName = uiState.selectedFolderName,
+                                        onViewModeSelect = onViewModeSelect
                                     )
+
+                                    if (uiState.selectedAuthor != null) {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { onAuthorSelect(null) },
+                                            label = { Text("← All Authors") }
+                                        )
+                                    } else if (uiState.selectedCollection != null) {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { onCollectionSelect(null) },
+                                            label = { Text("← All Collections") }
+                                        )
+                                    } else if (uiState.selectedFolderId != null) {
+                                        FilterChip(
+                                            selected = true,
+                                            onClick = { onFolderSelect(null, null) },
+                                            label = { Text("← All Folders") }
+                                        )
+                                    }
                                 }
                             }
 
-                            items(books, key = { it.id }) { book ->
-                                BookCard(book = book, onClick = { onBookClick(book) })
+                            when (uiState.viewMode) {
+                                LibraryViewMode.BOOKS -> {
+                                    items(books, key = { it.id }) { book ->
+                                        BookCard(book = book, onClick = { onBookClick(book) })
+                                    }
+                                }
+                                LibraryViewMode.FOLDERS -> {
+                                    if (uiState.folderItems.isEmpty()) {
+                                        item(span = { GridItemSpan(maxLineSpan) }) {
+                                            Text(
+                                                text = stringResource(R.string.empty_folders_message),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(32.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    } else {
+                                        items(uiState.folderItems, key = { "folder_item_${it.id}" }) { item ->
+                                            if (item.isFolder) {
+                                                FolderCard(
+                                                    folderItem = item,
+                                                    onClick = { onFolderSelect(item.id, item.name) }
+                                                )
+                                            } else if (item.book != null) {
+                                                BookCard(book = item.book, onClick = { onBookClick(item.book) })
+                                            }
+                                        }
+                                    }
+                                }
+                                LibraryViewMode.AUTHORS -> {
+                                    if (uiState.selectedAuthor == null) {
+                                        if (uiState.authorPersons.isEmpty() && authorGroups.isEmpty()) {
+                                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                                Text(
+                                                    text = stringResource(R.string.empty_authors_message),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(32.dp),
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        } else if (uiState.authorPersons.isNotEmpty()) {
+                                            items(uiState.authorPersons, key = { "person_${it.id}" }) { person ->
+                                                val count = books.count { b ->
+                                                    b.authors.any { a -> a.equals(person.name, ignoreCase = true) }
+                                                }
+                                                AuthorCard(
+                                                    authorName = person.name,
+                                                    imageUrl = person.imageUrl,
+                                                    bookCount = count,
+                                                    onClick = { onAuthorSelect(person.name) }
+                                                )
+                                            }
+                                        } else {
+                                            items(authorGroups, key = { "author_${it.authorName}" }) { authorGroup ->
+                                                AuthorCard(
+                                                    authorGroup = authorGroup,
+                                                    onClick = { onAuthorSelect(authorGroup.authorName) }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        items(activeAuthorBooks, key = { it.id }) { book ->
+                                            BookCard(book = book, onClick = { onBookClick(book) })
+                                        }
+                                    }
+                                }
+                                LibraryViewMode.COLLECTIONS -> {
+                                    if (uiState.selectedCollection == null) {
+                                        if (uiState.collectionItems.isEmpty() && collectionGroups.isEmpty()) {
+                                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                                Text(
+                                                    text = stringResource(R.string.empty_collections_message),
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(32.dp),
+                                                    textAlign = TextAlign.Center
+                                                )
+                                            }
+                                        } else if (uiState.collectionItems.isNotEmpty()) {
+                                            items(uiState.collectionItems, key = { "coll_item_${it.id}" }) { item ->
+                                                CollectionCard(
+                                                    collectionItem = item,
+                                                    onClick = { onCollectionSelect(item.name) }
+                                                )
+                                            }
+                                        } else {
+                                            items(collectionGroups, key = { "coll_${it.collectionName}" }) { collGroup ->
+                                                CollectionCard(
+                                                    collectionGroup = collGroup,
+                                                    onClick = { onCollectionSelect(collGroup.collectionName) }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        items(activeCollectionBooks, key = { it.id }) { book ->
+                                            BookCard(book = book, onClick = { onBookClick(book) })
+                                        }
+                                    }
+                                }
+                                LibraryViewMode.FAVORITES -> {
+                                    if (favoriteBooks.isEmpty()) {
+                                        item(span = { GridItemSpan(maxLineSpan) }) {
+                                            Text(
+                                                text = stringResource(R.string.empty_favorites_message),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(32.dp),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    } else {
+                                        items(favoriteBooks, key = { it.id }) { book ->
+                                            BookCard(book = book, onClick = { onBookClick(book) })
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

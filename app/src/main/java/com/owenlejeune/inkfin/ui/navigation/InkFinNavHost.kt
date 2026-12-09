@@ -25,7 +25,6 @@ import com.owenlejeune.inkfin.ui.library.LibraryViewModel
 import com.owenlejeune.inkfin.ui.reader.ReaderScreen
 import com.owenlejeune.inkfin.ui.reader.ReaderViewModel
 import java.io.File
-
 import android.app.Activity
 import android.content.Intent
 import com.owenlejeune.inkfin.ui.auth.OnboardingActivity
@@ -57,7 +56,7 @@ fun InkFinNavHost() {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Library) }
 
     val libraryViewModel: LibraryViewModel = viewModel {
-        LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase)
+        LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase, libraryRepository)
     }
     val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(readerRepository) }
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(readerRepository, prefsRepo) }
@@ -76,6 +75,10 @@ fun InkFinNavHost() {
                 continueReadingBooks = continueReadingState,
                 onLibrarySelect = libraryViewModel::selectLibrary,
                 onQueryChange = libraryViewModel::onQueryChanged,
+                onViewModeSelect = libraryViewModel::setViewMode,
+                onAuthorSelect = libraryViewModel::selectAuthor,
+                onCollectionSelect = libraryViewModel::selectCollection,
+                onFolderSelect = libraryViewModel::selectFolder,
                 onSortOptionSelect = libraryViewModel::setSortOption,
                 onFilterStatusSelect = libraryViewModel::setFilterStatus,
                 onResetFilterAndSort = libraryViewModel::resetFilterAndSort,

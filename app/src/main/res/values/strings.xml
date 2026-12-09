@@ -16,6 +16,22 @@
     <string name="label_logged_in">Signed in to Jellyfin</string>
     <string name="default_user">User</string>
     <string name="action_filter_sort">Filter &amp; Sort</string>
+
+    <string name="view_mode_books">Books</string>
+    <string name="view_mode_authors">Authors</string>
+    <string name="view_mode_folders">Folders</string>
+    <string name="view_mode_collections">Collections</string>
+    <string name="view_mode_favorites">Favorites</string>
+    <string name="label_author_books">Books by %1$s</string>
+    <string name="label_collection_books">Collection: %1$s</string>
+    <string name="label_book_count">%1$d books</string>
+    <string name="label_single_book_count">1 book</string>
+    <string name="empty_favorites_message">No favorite books yet.</string>
+    <string name="empty_authors_message">No author metadata found.</string>
+    <string name="empty_collections_message">No collections or series found.</string>
+    <string name="empty_folders_message">No folders found in this library.</string>
+    <string name="label_unplayed_count">%1$d unread</string>
+    <string name="label_folder_path">Folder: %1$s</string>
     <string name="title_filter_and_sort">Filter &amp; Sort</string>
     <string name="label_sort_by">Sort By</string>
     <string name="label_filter_by">Status</string>

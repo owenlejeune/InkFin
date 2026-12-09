@@ -227,6 +227,34 @@ class JellyfinApiService(
         }
     }
 
+    suspend fun getAuthors(
+        config: JellyfinConfig,
+        parentId: String? = null,
+        limit: Int = 200
+    ): JellyfinItemsResponse {
+        val baseUrl = config.getFormattedServerUrl()
+        val userId = config.userId ?: throw IllegalArgumentException("User ID must not be null")
+        Log.d("InkFinDebug", "getAuthors: URL=$baseUrl/Persons, parentId=$parentId")
+
+        val response = httpClient.get("$baseUrl/Persons") {
+            applyJellyfinAuth(config)
+            accept(ContentType.Application.Json)
+            parameter("userId", userId)
+            if (!parentId.isNullOrEmpty()) parameter("parentId", parentId)
+            parameter("personTypes", "Author")
+            parameter("fields", "PrimaryImageAspectRatio")
+            parameter("enableImageTypes", "Primary,Backdrop")
+            parameter("limit", limit.toString())
+        }
+        if (response.status.isSuccess()) {
+            val body: JellyfinItemsResponse = response.body()
+            Log.d("InkFinDebug", "getAuthors success: fetched ${body.items.size} authors")
+            return body
+        } else {
+            throw buildHttpException("getAuthors", response)
+        }
+    }
+
     /**
      * Fetches in-progress / resumable books from Jellyfin (`GET /UserItems/Resume` with `MediaTypes=Book`,
      * falling back to legacy `GET /Users/{userId}/Items/Resume`).
