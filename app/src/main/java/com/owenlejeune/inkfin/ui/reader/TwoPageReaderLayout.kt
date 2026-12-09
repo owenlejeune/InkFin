@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import com.owenlejeune.inkfin.R
@@ -31,6 +32,7 @@ fun TwoPageReaderLayout(
     currentPageIndex: Int,
     isDualPageMode: Boolean,
     isRightToLeft: Boolean,
+    hingeGapDp: Dp = 8.dp,
     onTapLeft: () -> Unit,
     onTapRight: () -> Unit,
     onTapCenter: () -> Unit,
@@ -78,7 +80,8 @@ fun TwoPageReaderLayout(
             DualPageSpread(
                 pages = pages,
                 currentIndex = currentPageIndex,
-                isRightToLeft = isRightToLeft
+                isRightToLeft = isRightToLeft,
+                hingeGapDp = hingeGapDp
             )
         } else {
             SinglePageView(
@@ -111,7 +114,8 @@ fun SinglePageView(
 fun DualPageSpread(
     pages: List<ComicPage>,
     currentIndex: Int,
-    isRightToLeft: Boolean
+    isRightToLeft: Boolean,
+    hingeGapDp: Dp = 8.dp
 ) {
     val leftIndex = if (isRightToLeft) currentIndex + 1 else currentIndex
     val rightIndex = if (isRightToLeft) currentIndex else currentIndex + 1
@@ -141,7 +145,7 @@ fun DualPageSpread(
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(maxOf(hingeGapDp, 8.dp)))
 
         Box(
             modifier = Modifier

@@ -108,6 +108,7 @@ fun InkFinNavHost() {
                 onToggleControls = readerViewModel::toggleControls,
                 onToggleDualPage = readerViewModel::setDualPageMode,
                 onToggleRtl = readerViewModel::toggleRtl,
+                onEpubPaginationUpdated = readerViewModel::updateEpubPagination,
                 onRetry = readerViewModel::retryLoad
             )
         }

@@ -23,6 +23,7 @@ data class ReaderUiState(
     val pages: List<ComicPage> = emptyList(),
     val epubChapters: List<EpubChapter> = emptyList(),
     val isEpubMode: Boolean = false,
+    val initialEpubFraction: Double = 0.0,
     val currentPageIndex: Int = 0,
     val totalPages: Int = 0,
     val hasChangedPage: Boolean = false,
@@ -125,11 +126,17 @@ class ReaderViewModel(
                     is BookContent.ReflowableEpub -> {
                         val actualTotal = content.chapters.size
                         val startChapter = resolveEpubChapterFromTicks(savedTicks, actualTotal)
+                        val initialFraction = if (savedTicks > 0L) {
+                            (savedTicks.toDouble() / ReadingProgress.EPUB_DURATION_TICKS.toDouble()).coerceIn(0.0, 1.0)
+                        } else {
+                            0.0
+                        }
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 downloadProgress = null,
                                 isEpubMode = true,
+                                initialEpubFraction = initialFraction,
                                 pages = emptyList(),
                                 epubChapters = content.chapters,
                                 totalPages = actualTotal,
@@ -181,6 +188,21 @@ class ReaderViewModel(
         }
     }
 
+    fun updateEpubPagination(totalPages: Int, targetPageIndex: Int) {
+        if (totalPages <= 0) return
+        val clamped = targetPageIndex.coerceIn(0, totalPages - 1)
+        _uiState.update { state ->
+            if (state.totalPages == totalPages && state.currentPageIndex == clamped) {
+                state
+            } else {
+                state.copy(
+                    totalPages = totalPages,
+                    currentPageIndex = clamped
+                )
+            }
+        }
+    }
+
     fun setDualPageMode(enabled: Boolean) {
         _uiState.update { it.copy(isDualPageMode = enabled) }
     }
@@ -208,7 +230,7 @@ class ReaderViewModel(
 
     fun nextPage() {
         val state = _uiState.value
-        val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
+        val step = if (state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex + step).coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
         if (newIndex != state.currentPageIndex) {
             _uiState.update { it.copy(currentPageIndex = newIndex, hasChangedPage = true) }
@@ -218,7 +240,7 @@ class ReaderViewModel(
 
     fun previousPage() {
         val state = _uiState.value
-        val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
+        val step = if (state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex - step).coerceAtLeast(0)
         if (newIndex != state.currentPageIndex) {
             _uiState.update { it.copy(currentPageIndex = newIndex, hasChangedPage = true) }

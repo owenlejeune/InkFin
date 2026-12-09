@@ -5,8 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -27,7 +22,6 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,18 +33,16 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowWidthSizeClass
 import com.owenlejeune.inkfin.R
-import com.owenlejeune.inkfin.core.domain.model.EpubChapter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,17 +55,22 @@ fun ReaderScreen(
     onToggleControls: () -> Unit,
     onToggleDualPage: (Boolean) -> Unit,
     onToggleRtl: () -> Unit,
+    onEpubPaginationUpdated: (Int, Int) -> Unit = { _, _ -> },
     onRetry: () -> Unit = {}
 ) {
     val windowAdaptiveInfo = currentWindowAdaptiveInfo()
-    val isExpandedOrFoldable = windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val verticalHinge = windowAdaptiveInfo.windowPosture.hingeList.firstOrNull { it.isVertical }
+    val isExpandedOrMedium = windowAdaptiveInfo.windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT
+    val shouldUseDualPage = verticalHinge != null || isExpandedOrMedium
+    val hingeGapDp = with(LocalDensity.current) {
+        (verticalHinge?.bounds?.width ?: 0f).toDp()
+    }
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     BackHandler(onBack = onBackClick)
 
-    LaunchedEffect(isExpandedOrFoldable, screenWidthDp) {
-        onToggleDualPage(screenWidthDp > 600)
+    LaunchedEffect(shouldUseDualPage) {
+        onToggleDualPage(shouldUseDualPage)
     }
 
     val backgroundColor = if (uiState.isEpubMode) {
@@ -141,13 +138,16 @@ fun ReaderScreen(
                     }
                 }
                 uiState.isEpubMode -> {
-                    EpubChapterReaderLayout(
-                        chapter = uiState.epubChapters.getOrNull(uiState.currentPageIndex),
-                        hasPrevious = uiState.currentPageIndex > 0,
-                        hasNext = uiState.currentPageIndex < uiState.totalPages - 1,
-                        onPreviousChapter = onPreviousPage,
-                        onNextChapter = onNextPage,
-                        onToggleControls = onToggleControls,
+                    EpubReaderLayout(
+                        chapters = uiState.epubChapters,
+                        currentPageIndex = uiState.currentPageIndex,
+                        initialFraction = uiState.initialEpubFraction,
+                        isDualPageMode = uiState.isDualPageMode,
+                        hingeGapDp = hingeGapDp,
+                        onPaginationUpdated = onEpubPaginationUpdated,
+                        onTapLeft = onPreviousPage,
+                        onTapRight = onNextPage,
+                        onTapCenter = onToggleControls,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -157,6 +157,7 @@ fun ReaderScreen(
                         currentPageIndex = uiState.currentPageIndex,
                         isDualPageMode = uiState.isDualPageMode,
                         isRightToLeft = uiState.isRightToLeft,
+                        hingeGapDp = hingeGapDp,
                         onTapLeft = onPreviousPage,
                         onTapRight = onNextPage,
                         onTapCenter = onToggleControls,
@@ -192,18 +193,18 @@ fun ReaderScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { onToggleDualPage(!uiState.isDualPageMode) }) {
+                            Icon(
+                                imageVector = if (uiState.isDualPageMode) {
+                                    Icons.AutoMirrored.Rounded.MenuBook
+                                } else {
+                                    Icons.Rounded.AutoStories
+                                },
+                                contentDescription = stringResource(R.string.action_toggle_dual_page),
+                                tint = Color.White
+                            )
+                        }
                         if (!uiState.isEpubMode) {
-                            IconButton(onClick = { onToggleDualPage(!uiState.isDualPageMode) }) {
-                                Icon(
-                                    imageVector = if (uiState.isDualPageMode) {
-                                        Icons.AutoMirrored.Rounded.MenuBook
-                                    } else {
-                                        Icons.Rounded.AutoStories
-                                    },
-                                    contentDescription = stringResource(R.string.action_toggle_dual_page),
-                                    tint = Color.White
-                                )
-                            }
                             IconButton(onClick = onToggleRtl) {
                                 Icon(
                                     imageVector = Icons.Rounded.SwapHoriz,
@@ -243,7 +244,7 @@ fun ReaderScreen(
                     ) {
                         Text(
                             text = stringResource(
-                                if (uiState.isEpubMode) R.string.label_chapter_indicator else R.string.label_page_indicator,
+                                R.string.label_page_indicator,
                                 displayPage,
                                 maxPage
                             ),
@@ -271,72 +272,6 @@ fun ReaderScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun EpubChapterReaderLayout(
-    chapter: EpubChapter?,
-    hasPrevious: Boolean,
-    hasNext: Boolean,
-    onPreviousChapter: () -> Unit,
-    onNextChapter: () -> Unit,
-    onToggleControls: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (chapter == null) return
-    val scrollState = rememberScrollState(0)
-    LaunchedEffect(chapter.index) {
-        scrollState.scrollTo(0)
-    }
-
-    Box(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onToggleControls
-            ),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 72.dp)
-        ) {
-            Text(
-                text = chapter.title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = chapter.body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(32.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                FilledTonalButton(
-                    onClick = onPreviousChapter,
-                    enabled = hasPrevious
-                ) {
-                    Text("Previous")
-                }
-                FilledTonalButton(
-                    onClick = onNextChapter,
-                    enabled = hasNext
-                ) {
-                    Text("Next")
-                }
-            }
-            Spacer(modifier = Modifier.height(48.dp))
         }
     }
 }
