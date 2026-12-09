@@ -11,6 +11,10 @@
 
     <string name="title_library">InkFin Library</string>
     <string name="action_refresh">Refresh</string>
+    <string name="action_profile">Profile</string>
+    <string name="action_logout">Log Out</string>
+    <string name="label_logged_in">Signed in to Jellyfin</string>
+    <string name="default_user">User</string>
     <string name="action_filter_sort">Filter &amp; Sort</string>
     <string name="title_filter_and_sort">Filter &amp; Sort</string>
     <string name="label_sort_by">Sort By</string>

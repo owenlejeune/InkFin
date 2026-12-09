@@ -41,6 +41,7 @@ data class LibraryUiState(
     val libraries: List<Library> = emptyList(),
     val selectedLibraryId: String? = null,
     val query: String = "",
+    val username: String = "",
     val sortOption: SortOption = SortOption.NAME_ASC,
     val filterStatus: FilterStatus = FilterStatus.ALL,
     val isInitialLoading: Boolean = true,
@@ -96,12 +97,13 @@ class LibraryViewModel(
     init {
         viewModelScope.launch {
             authenticateUseCase.serverConfigFlow
-                .distinctUntilChangedBy { "${it.serverUrl}|${it.userId}|${it.token}" }
+                .distinctUntilChangedBy { "${it.serverUrl}|${it.userId}|${it.token}|${it.username}" }
                 .collect { config ->
                     Log.d(
                         "InkFinDebug",
-                        "LibraryViewModel init collect serverConfig: tokenPresent=${!config.token.isNullOrEmpty()}, userId=${config.userId}"
+                        "LibraryViewModel init collect serverConfig: tokenPresent=${!config.token.isNullOrEmpty()}, userId=${config.userId}, username=${config.username}"
                     )
+                    _uiState.update { it.copy(username = config.username) }
                     if (!config.token.isNullOrEmpty() && !config.userId.isNullOrEmpty()) {
                         _uiState.update { it.copy(isInitialLoading = true, isLoading = true, errorMessage = null) }
                         loadLibrariesInternal()
@@ -144,6 +146,13 @@ class LibraryViewModel(
         _uiState.update { it.copy(sortOption = SortOption.NAME_ASC, filterStatus = FilterStatus.ALL) }
     }
 
+    fun logout(onLoggedOut: () -> Unit) {
+        viewModelScope.launch {
+            authenticateUseCase.logout()
+            onLoggedOut()
+        }
+    }
+
     fun selectLibrary(libraryId: String?) {
         Log.d("InkFinDebug", "selectLibrary: libraryId=$libraryId")
         _uiState.update { it.copy(selectedLibraryId = libraryId) }
@@ -181,7 +190,7 @@ class LibraryViewModel(
         _uiState.update {
             it.copy(
                 isLoading = false,
-                isInitialLoading = if (markInitialLoadDone) false else it.isInitialLoading
+                isInitialLoading = !markInitialLoadDone && it.isInitialLoading
             )
         }
     }

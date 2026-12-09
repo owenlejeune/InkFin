@@ -26,6 +26,10 @@ import com.owenlejeune.inkfin.ui.reader.ReaderScreen
 import com.owenlejeune.inkfin.ui.reader.ReaderViewModel
 import java.io.File
 
+import android.app.Activity
+import android.content.Intent
+import com.owenlejeune.inkfin.ui.auth.OnboardingActivity
+
 sealed interface Screen {
     data object Library : Screen
     data class BookDetail(val bookId: String) : Screen
@@ -77,6 +81,15 @@ fun InkFinNavHost() {
                 onResetFilterAndSort = libraryViewModel::resetFilterAndSort,
                 onRefresh = libraryViewModel::refreshBooks,
                 onForegroundResume = libraryViewModel::refreshContinueReading,
+                onLogoutClick = {
+                    libraryViewModel.logout {
+                        val intent = Intent(context, OnboardingActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        }
+                        context.startActivity(intent)
+                        (context as? Activity)?.finish()
+                    }
+                },
                 onBookClick = { book ->
                     detailViewModel.loadBook(book.id)
                     currentScreen = Screen.BookDetail(book.id)

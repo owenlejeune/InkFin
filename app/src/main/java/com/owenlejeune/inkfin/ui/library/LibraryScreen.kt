@@ -47,13 +47,21 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.owenlejeune.inkfin.R
 import com.owenlejeune.inkfin.core.domain.model.Book
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MenuDefaults
 import com.owenlejeune.inkfin.ui.library.components.AppBarSearchField
 import com.owenlejeune.inkfin.ui.library.components.BookCard
 import com.owenlejeune.inkfin.ui.library.components.ContinueReadingCard
 import com.owenlejeune.inkfin.ui.library.components.FilterSortBottomSheetContent
 import com.owenlejeune.inkfin.ui.library.components.LibraryLoadingSkeleton
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
     uiState: LibraryUiState,
@@ -66,11 +74,13 @@ fun LibraryScreen(
     onResetFilterAndSort: () -> Unit = {},
     onRefresh: () -> Unit,
     onForegroundResume: () -> Unit = {},
+    onLogoutClick: () -> Unit = {},
     onBookClick: (Book) -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasObservedFirstResume by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showProfileMenu by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
 
     DisposableEffect(lifecycleOwner) {
@@ -93,6 +103,77 @@ fun LibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    Box {
+                        IconButton(onClick = { showProfileMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = stringResource(R.string.action_profile)
+                            )
+                        }
+
+                        DropdownMenuPopup(
+                            expanded = showProfileMenu,
+                            onDismissRequest = { showProfileMenu = false }
+                        ) {
+                            DropdownMenuGroup(
+                                shapes = MenuDefaults.groupShape(0, 2)
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = uiState.username.ifBlank { stringResource(R.string.default_user) },
+                                                style = MaterialTheme.typography.titleMediumEmphasized
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.label_logged_in),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    onClick = {},
+                                    enabled = false,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Person,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(MenuDefaults.GroupSpacing))
+
+                            DropdownMenuGroup(
+                                shapes = MenuDefaults.groupShape(1, 2)
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.action_logout),
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelLargeEmphasized
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showProfileMenu = false
+                                        onLogoutClick()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                },
                 title = {
                     AppBarSearchField(
                         query = uiState.query,
