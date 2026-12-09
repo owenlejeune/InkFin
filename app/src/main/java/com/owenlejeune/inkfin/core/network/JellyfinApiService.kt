@@ -8,6 +8,7 @@ import com.owenlejeune.inkfin.core.network.model.JellyfinItemsResponse
 import com.owenlejeune.inkfin.core.network.model.JellyfinPlaybackStartRequest
 import com.owenlejeune.inkfin.core.network.model.JellyfinPlaybackStopRequest
 import com.owenlejeune.inkfin.core.network.model.JellyfinProgressRequest
+import com.owenlejeune.inkfin.core.network.model.JellyfinUpdateUserDataRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.android.Android
@@ -243,13 +244,13 @@ class JellyfinApiService(
             applyJellyfinAuth(config)
             accept(ContentType.Application.Json)
             if (includeUserIdQuery) parameter("userId", userId)
-            parameter("MediaTypes", "Book")
-            parameter("IncludeItemTypes", "Book")
-            parameter("Limit", limit.toString())
-            parameter("ImageTypeLimit", "1")
-            parameter("EnableImageTypes", ENABLED_IMAGE_TYPES)
-            parameter("Fields", ITEM_FIELDS)
-            if (!parentId.isNullOrEmpty()) parameter("ParentId", parentId)
+            parameter("mediaTypes", "Book")
+            parameter("enableTotalRecordCount", "false")
+            parameter("limit", limit.toString())
+            parameter("imageTypeLimit", "1")
+            parameter("enableImageTypes", ENABLED_IMAGE_TYPES)
+            parameter("fields", ITEM_FIELDS)
+            if (!parentId.isNullOrEmpty()) parameter("parentId", parentId)
         }
 
         var response = httpClient.get("$baseUrl/UserItems/Resume") {
@@ -263,7 +264,11 @@ class JellyfinApiService(
 
         if (response.status.isSuccess()) {
             val body: JellyfinItemsResponse = response.body()
-            Log.d("InkFinDebug", "getResumeItems success: fetched ${body.items.size} resumable books")
+            Log.d(
+                "InkFinDebug",
+                "getResumeItems success: fetched ${body.items.size} resumable books: " +
+                    "${body.items.map { "${it.name} (id=${it.id}, type=${it.type}, ticks=${it.userData?.playbackPositionTicks}, pct=${it.userData?.playedPercentage})" }}"
+            )
             return body
         } else {
             throw buildHttpException("getResumeItems", response)
@@ -383,6 +388,46 @@ class JellyfinApiService(
         }
         if (!response.status.isSuccess()) {
             throw buildHttpException("reportPlaybackStopped", response)
+        }
+    }
+
+    /**
+     * Directly persists reading progress into Jellyfin's UserData table (`POST /UserItems/{itemId}/UserData`)
+     * without triggering video `MinResumeDurationSeconds` resets from `OnPlaybackStopped`,
+     * and omits `IsFavorite` so favorite status is preserved.
+     */
+    suspend fun updateItemUserData(
+        config: JellyfinConfig,
+        itemId: String,
+        positionTicks: Long,
+        playedPercentage: Double,
+        played: Boolean
+    ) {
+        val baseUrl = config.getFormattedServerUrl()
+        val userId = config.userId ?: throw IllegalArgumentException("User ID must not be null")
+        val payload = JellyfinUpdateUserDataRequest(
+            playbackPositionTicks = positionTicks,
+            playedPercentage = playedPercentage,
+            played = played
+        )
+
+        var response = httpClient.post("$baseUrl/UserItems/$itemId/UserData") {
+            applyJellyfinAuth(config)
+            accept(ContentType.Application.Json)
+            contentType(ContentType.Application.Json)
+            parameter("userId", userId)
+            setBody(payload)
+        }
+        if (response.status == HttpStatusCode.NotFound) {
+            response = httpClient.post("$baseUrl/Users/$userId/Items/$itemId/UserData") {
+                applyJellyfinAuth(config)
+                accept(ContentType.Application.Json)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+        }
+        if (!response.status.isSuccess()) {
+            throw buildHttpException("updateItemUserData", response)
         }
     }
 

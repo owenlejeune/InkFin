@@ -25,6 +25,7 @@ data class ReaderUiState(
     val isEpubMode: Boolean = false,
     val currentPageIndex: Int = 0,
     val totalPages: Int = 0,
+    val hasChangedPage: Boolean = false,
     val isDualPageMode: Boolean = false,
     val isRightToLeft: Boolean = false,
     val showControls: Boolean = true,
@@ -61,6 +62,7 @@ class ReaderViewModel(
                     isEpubMode = false,
                     currentPageIndex = 0,
                     totalPages = 0,
+                    hasChangedPage = false,
                     isLoading = true,
                     downloadProgress = null,
                     errorMessage = null
@@ -109,7 +111,8 @@ class ReaderViewModel(
                                 pages = content.pages,
                                 epubChapters = emptyList(),
                                 totalPages = actualTotal,
-                                currentPageIndex = startPage
+                                currentPageIndex = startPage,
+                                hasChangedPage = false
                             )
                         }
                         readerRepository.startReadingSession(
@@ -130,7 +133,8 @@ class ReaderViewModel(
                                 pages = emptyList(),
                                 epubChapters = content.chapters,
                                 totalPages = actualTotal,
-                                currentPageIndex = startChapter
+                                currentPageIndex = startChapter,
+                                hasChangedPage = false
                             )
                         }
                         readerRepository.startReadingSession(
@@ -160,9 +164,9 @@ class ReaderViewModel(
         }
     }
 
-    fun onCloseReader() {
+    fun onCloseReader(onComplete: () -> Unit = {}) {
         val state = _uiState.value
-        if (state.bookId.isNotEmpty() && state.totalPages > 0) {
+        if (state.bookId.isNotEmpty() && state.totalPages > 0 && state.hasChangedPage) {
             viewModelScope.launch {
                 readerRepository.stopReadingSession(
                     bookId = state.bookId,
@@ -170,7 +174,10 @@ class ReaderViewModel(
                     totalPages = state.totalPages,
                     isEpub = state.isEpubMode
                 )
+                onComplete()
             }
+        } else {
+            onComplete()
         }
     }
 
@@ -193,8 +200,10 @@ class ReaderViewModel(
     fun seekToPage(index: Int) {
         val state = _uiState.value
         val clamped = index.coerceIn(0, (state.totalPages - 1).coerceAtLeast(0))
-        _uiState.update { it.copy(currentPageIndex = clamped) }
-        saveProgress(clamped)
+        if (clamped != state.currentPageIndex) {
+            _uiState.update { it.copy(currentPageIndex = clamped, hasChangedPage = true) }
+            saveProgress(clamped)
+        }
     }
 
     fun nextPage() {
@@ -202,7 +211,7 @@ class ReaderViewModel(
         val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex + step).coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
         if (newIndex != state.currentPageIndex) {
-            _uiState.update { it.copy(currentPageIndex = newIndex) }
+            _uiState.update { it.copy(currentPageIndex = newIndex, hasChangedPage = true) }
             saveProgress(newIndex)
         }
     }
@@ -212,7 +221,7 @@ class ReaderViewModel(
         val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex - step).coerceAtLeast(0)
         if (newIndex != state.currentPageIndex) {
-            _uiState.update { it.copy(currentPageIndex = newIndex) }
+            _uiState.update { it.copy(currentPageIndex = newIndex, hasChangedPage = true) }
             saveProgress(newIndex)
         }
     }
@@ -232,11 +241,7 @@ class ReaderViewModel(
 
     private fun resolveEpubChapterFromTicks(ticks: Long, chapterCount: Int): Int {
         if (ticks <= 0L || chapterCount <= 1) return 0
-        val fraction = ticks.toDouble() / ReadingProgress.EPUB_DURATION_TICKS.toDouble()
-        return if (fraction in 0.0..1.0 && ticks >= ReadingProgress.TICKS_PER_PAGE * chapterCount) {
-            (fraction * chapterCount).toInt().coerceIn(0, chapterCount - 1)
-        } else {
-            ReadingProgress.ticksToPage(ticks, chapterCount)
-        }
+        val fraction = (ticks.toDouble() / ReadingProgress.EPUB_DURATION_TICKS.toDouble()).coerceIn(0.0, 1.0)
+        return (fraction * chapterCount).toInt().coerceIn(0, chapterCount - 1)
     }
 }

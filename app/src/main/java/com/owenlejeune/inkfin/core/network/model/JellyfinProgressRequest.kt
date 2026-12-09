@@ -28,3 +28,10 @@ data class JellyfinPlaybackStopRequest(
     @SerialName("MediaSourceId") val mediaSourceId: String = itemId,
     @SerialName("PositionTicks") val positionTicks: Long = 0L
 )
+
+@Serializable
+data class JellyfinUpdateUserDataRequest(
+    @SerialName("PlaybackPositionTicks") val playbackPositionTicks: Long,
+    @SerialName("PlayedPercentage") val playedPercentage: Double,
+    @SerialName("Played") val played: Boolean
+)

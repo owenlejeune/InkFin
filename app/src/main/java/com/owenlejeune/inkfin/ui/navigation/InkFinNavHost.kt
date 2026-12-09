@@ -73,6 +73,7 @@ fun InkFinNavHost() {
                 onLibrarySelect = libraryViewModel::selectLibrary,
                 onQueryChange = libraryViewModel::onQueryChanged,
                 onRefresh = libraryViewModel::refreshBooks,
+                onForegroundResume = libraryViewModel::refreshContinueReading,
                 onBookClick = { book ->
                     detailViewModel.loadBook(book.id)
                     currentScreen = Screen.BookDetail(book.id)
@@ -96,9 +97,10 @@ fun InkFinNavHost() {
             ReaderScreen(
                 uiState = readerState,
                 onBackClick = {
-                    readerViewModel.onCloseReader()
-                    detailViewModel.loadBook(screen.bookId)
                     currentScreen = Screen.BookDetail(screen.bookId)
+                    readerViewModel.onCloseReader {
+                        detailViewModel.loadBook(screen.bookId)
+                    }
                 },
                 onNextPage = readerViewModel::nextPage,
                 onPreviousPage = readerViewModel::previousPage,

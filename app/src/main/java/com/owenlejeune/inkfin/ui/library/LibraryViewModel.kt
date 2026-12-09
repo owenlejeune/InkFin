@@ -23,6 +23,7 @@ data class LibraryUiState(
     val libraries: List<Library> = emptyList(),
     val selectedLibraryId: String? = null,
     val query: String = "",
+    val isInitialLoading: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -42,14 +43,14 @@ class LibraryViewModel(
             Log.d("InkFinDebug", "flatMapLatest books: selectedLibraryId=${state.selectedLibraryId}, query=${state.query}")
             getBooksUseCase(state.selectedLibraryId, state.query)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val continueReadingBooks: StateFlow<List<Book>> = _uiState
         .distinctUntilChangedBy { it.selectedLibraryId }
         .flatMapLatest { state ->
             getBooksUseCase.continueReading(state.selectedLibraryId)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
         viewModelScope.launch {
@@ -61,8 +62,11 @@ class LibraryViewModel(
                         "LibraryViewModel init collect serverConfig: tokenPresent=${!config.token.isNullOrEmpty()}, userId=${config.userId}"
                     )
                     if (!config.token.isNullOrEmpty() && !config.userId.isNullOrEmpty()) {
+                        _uiState.update { it.copy(isInitialLoading = true, isLoading = true, errorMessage = null) }
                         loadLibrariesInternal()
-                        refreshBooksInternal()
+                        refreshBooksInternal(markInitialLoadDone = true)
+                    } else {
+                        _uiState.update { it.copy(isInitialLoading = false, isLoading = false) }
                     }
                 }
         }
@@ -100,7 +104,7 @@ class LibraryViewModel(
 
     fun refreshBooks() {
         viewModelScope.launch {
-            refreshBooksInternal()
+            refreshBooksInternal(markInitialLoadDone = true)
         }
     }
 
@@ -110,7 +114,7 @@ class LibraryViewModel(
         }
     }
 
-    private suspend fun refreshBooksInternal() {
+    private suspend fun refreshBooksInternal(markInitialLoadDone: Boolean = false) {
         Log.d("InkFinDebug", "refreshBooks starting in ViewModel")
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         val state = _uiState.value
@@ -121,6 +125,11 @@ class LibraryViewModel(
             Log.e("InkFinDebug", "refreshBooks onFailure in ViewModel: ${error.localizedMessage}", error)
             _uiState.update { it.copy(errorMessage = error.localizedMessage) }
         }
-        _uiState.update { it.copy(isLoading = false) }
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                isInitialLoading = if (markInitialLoadDone) false else it.isInitialLoading
+            )
+        }
     }
 }

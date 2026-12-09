@@ -13,8 +13,16 @@ class BookCache {
     private val _resumeBooks = MutableStateFlow<List<Book>>(emptyList())
     val resumeBooks: Flow<List<Book>> = _resumeBooks.asStateFlow()
 
+    val currentBooks: List<Book> get() = _books.value
+    val currentResumeBooks: List<Book> get() = _resumeBooks.value
+
     fun getById(id: String): Book? =
-        _books.value.find { it.id == id } ?: _resumeBooks.value.find { it.id == id }
+        _resumeBooks.value.find { it.id == id } ?: _books.value.find { it.id == id }
+
+    fun setLibrarySnapshot(books: List<Book>, resumeBooks: List<Book>) {
+        _resumeBooks.value = resumeBooks
+        _books.value = books
+    }
 
     fun setBooks(books: List<Book>) {
         _books.value = books
@@ -25,20 +33,32 @@ class BookCache {
     }
 
     fun upsertBook(book: Book) {
+        val existing = getById(book.id)
+        // Never clobber known active reading progress with a stale 0-tick remote response unless marked played
+        val merged = if (existing != null && existing.isInProgress && !book.isPlayed && !book.isInProgress) {
+            book.copy(
+                playbackPositionTicks = existing.playbackPositionTicks,
+                playedPercentage = existing.playedPercentage,
+                pageCount = if (book.pageCount > 0) book.pageCount else existing.pageCount
+            )
+        } else {
+            book
+        }
+
         _books.update { current ->
-            val index = current.indexOfFirst { it.id == book.id }
+            val index = current.indexOfFirst { it.id == merged.id }
             if (index >= 0) {
-                current.toMutableList().apply { set(index, book) }
+                current.toMutableList().apply { set(index, merged) }
             } else {
                 current
             }
         }
         _resumeBooks.update { current ->
-            val index = current.indexOfFirst { it.id == book.id }
+            val index = current.indexOfFirst { it.id == merged.id }
             when {
-                book.isInProgress && index >= 0 -> current.toMutableList().apply { set(index, book) }
-                book.isInProgress -> listOf(book) + current
-                index >= 0 -> current.filterNot { it.id == book.id }
+                merged.isInProgress && index >= 0 -> current.toMutableList().apply { set(index, merged) }
+                merged.isInProgress -> listOf(merged) + current
+                index >= 0 -> current.filterNot { it.id == merged.id }
                 else -> current
             }
         }

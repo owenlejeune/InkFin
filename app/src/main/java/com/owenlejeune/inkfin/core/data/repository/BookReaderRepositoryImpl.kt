@@ -43,14 +43,17 @@ class BookReaderRepositoryImpl(
                     apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
                 } else null
 
+                val latestCached = bookCache.getById(bookId) ?: cached
+                val latestLocal = preferencesRepository.getLocalBookProgress(bookId) ?: localProgress
+
                 var book = dto.toDomainBook(
                     coverUrl = coverUrl,
-                    libraryId = cached?.libraryId ?: dto.parentId
+                    libraryId = latestCached?.libraryId ?: dto.parentId
                 )
-                if (book.pageCount <= 0 && cached != null && cached.pageCount > 0) {
-                    book = book.copy(pageCount = cached.pageCount)
+                if (book.pageCount <= 0 && latestCached != null && latestCached.pageCount > 0) {
+                    book = book.copy(pageCount = latestCached.pageCount)
                 }
-                book = mergeWithLocalProgress(book, localProgress?.currentPage, localProgress?.totalPages)
+                book = mergeWithLocalProgress(book, latestLocal?.currentPage, latestLocal?.totalPages)
                 bookCache.upsertBook(book)
                 book
             }
@@ -85,6 +88,10 @@ class BookReaderRepositoryImpl(
             val itemDetails = runCatching { apiService.getItemDetails(config, bookId) }.getOrNull()
             val itemType = itemDetails?.type?.lowercase()
             val isFolder = itemDetails?.isFolder == true || itemType == "folder" || itemType == "boxset"
+            val knownTicks = maxOf(
+                itemDetails?.userData?.playbackPositionTicks ?: 0L,
+                cachedBook?.playbackPositionTicks ?: 0L
+            )
 
             if (isFolder) {
                 val children = runCatching {
@@ -105,6 +112,7 @@ class BookReaderRepositoryImpl(
                         parentBookId = bookId,
                         etag = targetChild.resolvedEtag,
                         extensionHint = extractExtensionHint(targetChild.resolvedContainer, targetChild.resolvedPath),
+                        knownTicks = knownTicks,
                         onDownloadProgress = onDownloadProgress
                     )
                 }
@@ -134,6 +142,7 @@ class BookReaderRepositoryImpl(
                 parentBookId = bookId,
                 etag = etag,
                 extensionHint = extensionHint,
+                knownTicks = knownTicks,
                 onDownloadProgress = onDownloadProgress
             )
         }.onFailure { e ->
@@ -177,31 +186,13 @@ class BookReaderRepositoryImpl(
         isEpub: Boolean
     ): Result<Unit> {
         Log.d("InkFinDebug", "saveReadingProgress: bookId=$bookId, currentPage=$currentPage, totalPages=$totalPages")
-        return runCatching {
-            val percentage = computePercentage(currentPage, totalPages)
-            val positionTicks = computePositionTicks(currentPage, totalPages, isEpub)
-            val isCompleted = totalPages > 1 && currentPage >= totalPages - 1
-
-            preferencesRepository.saveLocalBookProgress(bookId, currentPage, totalPages)
-            bookCache.updateReadingProgress(
-                id = bookId,
-                positionTicks = positionTicks,
-                playedPercentage = percentage,
-                totalPages = totalPages,
-                isPlayed = isCompleted
-            )
-
-            withAuthenticatedConfig { config ->
-                apiService.reportProgress(
-                    config = config,
-                    itemId = bookId,
-                    positionTicks = positionTicks,
-                    isPaused = false
-                )
-            }
-        }.onFailure { e ->
-            Log.w("InkFinDebug", "saveReadingProgress remote sync warning", e)
-        }
+        return syncProgress(
+            bookId = bookId,
+            currentPage = currentPage,
+            totalPages = totalPages,
+            isEpub = isEpub,
+            isPaused = false
+        )
     }
 
     override suspend fun stopReadingSession(
@@ -210,30 +201,16 @@ class BookReaderRepositoryImpl(
         totalPages: Int,
         isEpub: Boolean
     ): Result<Unit> {
-        return runCatching {
-            val percentage = computePercentage(currentPage, totalPages)
-            val positionTicks = computePositionTicks(currentPage, totalPages, isEpub)
-            val isCompleted = totalPages > 1 && currentPage >= totalPages - 1
-
-            preferencesRepository.saveLocalBookProgress(bookId, currentPage, totalPages)
-            bookCache.updateReadingProgress(
-                id = bookId,
-                positionTicks = positionTicks,
-                playedPercentage = percentage,
-                totalPages = totalPages,
-                isPlayed = isCompleted
-            )
-
-            withAuthenticatedConfig { config ->
-                apiService.reportPlaybackStopped(
-                    config = config,
-                    itemId = bookId,
-                    positionTicks = positionTicks
-                )
-            }
-        }.onFailure { e ->
-            Log.w("InkFinDebug", "stopReadingSession remote sync warning", e)
-        }
+        // Report paused session progress + direct UserData update rather than `/Sessions/Playing/Stopped`,
+        // because Jellyfin's `OnPlaybackStopped` resets `PlaybackPositionTicks = 0` when book ticks are
+        // below video `MinResumeDurationSeconds`.
+        return syncProgress(
+            bookId = bookId,
+            currentPage = currentPage,
+            totalPages = totalPages,
+            isEpub = isEpub,
+            isPaused = true
+        )
     }
 
     override suspend fun setFavorite(bookId: String, isFavorite: Boolean): Result<Unit> {
@@ -247,12 +224,59 @@ class BookReaderRepositoryImpl(
         }
     }
 
+    private suspend fun syncProgress(
+        bookId: String,
+        currentPage: Int,
+        totalPages: Int,
+        isEpub: Boolean,
+        isPaused: Boolean
+    ): Result<Unit> {
+        return runCatching {
+            val percentage = computePercentage(currentPage, totalPages, isEpub)
+            val positionTicks = computePositionTicks(currentPage, totalPages, isEpub)
+            val isCompleted = totalPages > 1 && currentPage >= totalPages - 1
+
+            // Update in-memory cache synchronously first so UI navigation immediately sees the latest state
+            bookCache.updateReadingProgress(
+                id = bookId,
+                positionTicks = positionTicks,
+                playedPercentage = percentage,
+                totalPages = totalPages,
+                isPlayed = isCompleted
+            )
+            preferencesRepository.saveLocalBookProgress(bookId, currentPage, totalPages)
+
+            withAuthenticatedConfig { config ->
+                try {
+                    apiService.reportProgress(
+                        config = config,
+                        itemId = bookId,
+                        positionTicks = positionTicks,
+                        isPaused = isPaused
+                    )
+                } catch (e: Exception) {
+                    Log.w("InkFinDebug", "reportProgress session update failed, persisting via UserData", e)
+                }
+                apiService.updateItemUserData(
+                    config = config,
+                    itemId = bookId,
+                    positionTicks = positionTicks,
+                    playedPercentage = percentage,
+                    played = isCompleted
+                )
+            }
+        }.onFailure { e ->
+            Log.w("InkFinDebug", "syncProgress remote sync warning", e)
+        }
+    }
+
     private suspend fun downloadAndExtractFile(
         config: JellyfinConfig,
         targetItemId: String,
         parentBookId: String,
         etag: String?,
         extensionHint: String?,
+        knownTicks: Long,
         onDownloadProgress: ((Float) -> Unit)?
     ): BookContent {
         val localFile = bookFileLoader.getOrDownloadBookFile(
@@ -278,24 +302,37 @@ class BookReaderRepositoryImpl(
         if (actualCount > 0) {
             bookCache.updatePageCount(parentBookId, actualCount)
             val existingLocal = preferencesRepository.getLocalBookProgress(parentBookId)
-            preferencesRepository.saveLocalBookProgress(
-                bookId = parentBookId,
-                currentPage = existingLocal?.currentPage ?: 0,
-                totalPages = actualCount
-            )
+            if (existingLocal != null) {
+                preferencesRepository.saveLocalBookProgress(
+                    bookId = parentBookId,
+                    currentPage = existingLocal.currentPage,
+                    totalPages = actualCount
+                )
+            } else if (knownTicks > 0L && content is BookContent.ImagePages) {
+                val restoredPage = ReadingProgress.ticksToPage(knownTicks, actualCount)
+                if (restoredPage > 0) {
+                    preferencesRepository.saveLocalBookProgress(
+                        bookId = parentBookId,
+                        currentPage = restoredPage,
+                        totalPages = actualCount
+                    )
+                }
+            }
         }
         return content
     }
 
-    private fun computePercentage(currentPage: Int, totalPages: Int): Double {
+    private fun computePercentage(currentPage: Int, totalPages: Int, isEpub: Boolean = false): Double {
         if (totalPages <= 0) return 0.0
-        if (currentPage <= 0) return 0.0
-        return ((currentPage + 1).toDouble() / totalPages.toDouble() * 100.0).coerceIn(0.0, 100.0)
+        if (currentPage <= 0 && !isEpub) return 0.0
+        val effectiveUnit = if (isEpub && currentPage == 0) 0.25 else (currentPage + 1).toDouble()
+        return (effectiveUnit / totalPages.toDouble() * 100.0).coerceIn(0.0, 100.0)
     }
 
     private fun computePositionTicks(currentPage: Int, totalPages: Int, isEpub: Boolean): Long {
         return if (isEpub && totalPages > 0) {
-            val fraction = currentPage.coerceAtLeast(0).toDouble() / totalPages.toDouble()
+            val effectiveChapter = if (currentPage <= 0) 0.25 else currentPage.toDouble()
+            val fraction = effectiveChapter / totalPages.toDouble()
             ReadingProgress.percentageToEpubTicks(fraction)
         } else {
             ReadingProgress.pageToTicks(currentPage)
@@ -304,21 +341,25 @@ class BookReaderRepositoryImpl(
 
     private fun mergeWithLocalProgress(book: Book, localPage: Int?, localTotal: Int?): Book {
         val pageCount = if (book.pageCount > 0) book.pageCount else (localTotal ?: 0)
-        val ticks = if (book.playbackPositionTicks > 0L) {
-            book.playbackPositionTicks
-        } else if (localPage != null && localPage > 0) {
+        val localTicks = if (localPage != null && localPage > 0) {
             ReadingProgress.pageToTicks(localPage)
         } else {
             0L
         }
+        val ticks = if (book.isPlayed) {
+            book.playbackPositionTicks
+        } else {
+            maxOf(book.playbackPositionTicks, localTicks)
+        }
+        val computedPct = if (pageCount > 0 && ticks > 0L) {
+            val p = ReadingProgress.ticksToPage(ticks, pageCount)
+            if (p > 0) ((p + 1).toDouble() / pageCount.toDouble() * 100.0).coerceIn(0.0, 100.0) else 0.0
+        } else {
+            0.0
+        }
         val pct = when {
             book.isPlayed -> 100.0
-            book.playedPercentage > 0.0 -> book.playedPercentage
-            pageCount > 0 && ticks > 0L -> {
-                val p = ReadingProgress.ticksToPage(ticks, pageCount)
-                if (p > 0) ((p + 1).toDouble() / pageCount.toDouble() * 100.0).coerceIn(0.0, 100.0) else 0.0
-            }
-            else -> 0.0
+            else -> maxOf(book.playedPercentage, computedPct)
         }
         return book.copy(
             pageCount = pageCount,

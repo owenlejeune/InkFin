@@ -83,4 +83,31 @@ class LibraryRepositoryImplTest {
         assertTrue(resumeAfterFinish.isEmpty())
         assertFalse(cache.getById("b1")!!.isInProgress)
     }
+
+    @Test
+    fun bookCache_upsertDoesNotClobberInProgressBookWithStaleZeroTicks() = runBlocking {
+        val cache = BookCache()
+        val inProgressBook = Book(
+            id = "b1",
+            name = "Saga Vol. 1",
+            pageCount = 24,
+            playbackPositionTicks = 60_000L,
+            playedPercentage = 29.0,
+            isPlayed = false
+        )
+        cache.setLibrarySnapshot(books = listOf(inProgressBook), resumeBooks = listOf(inProgressBook))
+
+        // Simulate a stale server response returning 0 ticks before remote UserData catches up
+        val staleRemoteBook = inProgressBook.copy(
+            playbackPositionTicks = 0L,
+            playedPercentage = 0.0,
+            isPlayed = false
+        )
+        cache.upsertBook(staleRemoteBook)
+
+        val resumeAfterUpsert = cache.resumeBooks.first()
+        assertEquals(1, resumeAfterUpsert.size)
+        assertEquals(60_000L, resumeAfterUpsert.first().playbackPositionTicks)
+        assertEquals(29.0, resumeAfterUpsert.first().playedPercentage, 0.01)
+    }
 }

@@ -10,6 +10,8 @@ import com.owenlejeune.inkfin.core.domain.repository.LibraryRepository
 import com.owenlejeune.inkfin.core.network.JellyfinApiService
 import com.owenlejeune.inkfin.core.network.JellyfinConfig
 import com.owenlejeune.inkfin.core.network.model.JellyfinItemDto
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -132,58 +134,76 @@ class LibraryRepositoryImpl(
         return runCatching {
             val config = requireJellyfinConfig().getOrThrow()
             val localProgressMap = preferencesRepository.localBookProgressFlow.first()
+            val previousById = (bookCache.currentBooks + bookCache.currentResumeBooks).associateBy { it.id }
 
-            val rawItemsWithLibrary: List<Pair<String?, JellyfinItemDto>> = if (!libraryId.isNullOrEmpty()) {
-                val response = apiService.getLibraryItems(
-                    config = config,
-                    parentId = libraryId,
-                    includeItemTypes = null,
-                    searchTerm = query
-                )
-                response.items.map { libraryId to it }
-            } else {
-                // Scope fetches per book library view (matching JellyBook's fetchCategories -> getComics(comicsId))
-                val libraries = cachedLibraries.ifEmpty {
-                    runCatching { fetchMatchedLibraries(config) }.getOrDefault(emptyList())
+            coroutineScope {
+                val resumeResponseDeferred = async {
+                    runCatching { apiService.getResumeItems(config = config, parentId = libraryId).items }
+                        .onFailure { e -> Log.w("InkFinDebug", "getResumeItems failed, falling back to local/library progress", e) }
+                        .getOrDefault(emptyList())
                 }
-                if (libraries.isNotEmpty()) {
-                    libraries.flatMap { lib ->
-                        val response = apiService.getLibraryItems(
-                            config = config,
-                            parentId = lib.id,
-                            includeItemTypes = null,
-                            searchTerm = query
-                        )
-                        response.items.map { lib.id to it }
-                    }
-                } else {
+
+                val rawItemsWithLibrary: List<Pair<String?, JellyfinItemDto>> = if (!libraryId.isNullOrEmpty()) {
                     val response = apiService.getLibraryItems(
                         config = config,
-                        parentId = null,
-                        includeItemTypes = "Book",
-                        mediaTypes = "Book",
+                        parentId = libraryId,
+                        includeItemTypes = null,
                         searchTerm = query
                     )
-                    response.items.map { null to it }
+                    response.items.map { libraryId to it }
+                } else {
+                    val libraries = cachedLibraries.ifEmpty {
+                        runCatching { fetchMatchedLibraries(config) }.getOrDefault(emptyList())
+                    }
+                    if (libraries.isNotEmpty()) {
+                        libraries.flatMap { lib ->
+                            val response = apiService.getLibraryItems(
+                                config = config,
+                                parentId = lib.id,
+                                includeItemTypes = null,
+                                searchTerm = query
+                            )
+                            response.items.map { lib.id to it }
+                        }
+                    } else {
+                        val response = apiService.getLibraryItems(
+                            config = config,
+                            parentId = null,
+                            includeItemTypes = "Book",
+                            mediaTypes = "Book",
+                            searchTerm = query
+                        )
+                        response.items.map { null to it }
+                    }
                 }
-            }
 
-            val books = rawItemsWithLibrary
-                .filter { (_, dto) -> isSupportedBookItem(dto) }
-                .distinctBy { (_, dto) -> dto.id }
-                .map { (libId, dto) ->
-                    mapDtoToEnrichedBook(config, dto, libId, localProgressMap)
-                }
-                .sortedWith(
-                    compareByDescending<Book> { it.isFavorite }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                val books = rawItemsWithLibrary
+                    .filter { (_, dto) -> isSupportedBookItem(dto) }
+                    .distinctBy { (_, dto) -> dto.id }
+                    .map { (libId, dto) ->
+                        mapDtoToEnrichedBook(config, dto, libId, localProgressMap, previousById[dto.id])
+                    }
+                    .sortedWith(
+                        compareByDescending<Book> { it.isFavorite }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    )
+
+                val resumeDtos = resumeResponseDeferred.await()
+                val resumeBooks = buildContinueReadingList(
+                    config = config,
+                    libraryId = libraryId,
+                    resumeDtos = resumeDtos,
+                    localProgressMap = localProgressMap,
+                    knownBooks = books,
+                    existingResumeBooks = bookCache.currentResumeBooks
                 )
 
-            Log.d("InkFinDebug", "refreshBooks: saving ${books.size} books to cache")
-            bookCache.setBooks(books)
-
-            // Refresh Continue Reading items alongside library items
-            refreshContinueReadingInternal(config, libraryId, localProgressMap, books)
+                Log.d(
+                    "InkFinDebug",
+                    "refreshBooks atomic snapshot: ${books.size} books, ${resumeBooks.size} continue-reading books"
+                )
+                bookCache.setLibrarySnapshot(books = books, resumeBooks = resumeBooks)
+            }
         }.onFailure { e ->
             Log.e("InkFinDebug", "refreshBooks exception", e)
         }
@@ -193,8 +213,21 @@ class LibraryRepositoryImpl(
         return runCatching {
             val config = requireJellyfinConfig().getOrThrow()
             val localProgressMap = preferencesRepository.localBookProgressFlow.first()
-            val currentBooks = bookCache.books.first()
-            refreshContinueReadingInternal(config, libraryId, localProgressMap, currentBooks)
+            val resumeDtos = runCatching {
+                apiService.getResumeItems(config = config, parentId = libraryId).items
+            }.onFailure { e ->
+                Log.w("InkFinDebug", "getResumeItems failed, retaining cached progress", e)
+            }.getOrDefault(emptyList())
+
+            val combined = buildContinueReadingList(
+                config = config,
+                libraryId = libraryId,
+                resumeDtos = resumeDtos,
+                localProgressMap = localProgressMap,
+                knownBooks = bookCache.currentBooks,
+                existingResumeBooks = bookCache.currentResumeBooks
+            )
+            bookCache.setResumeBooks(combined)
         }.onFailure { e ->
             Log.e("InkFinDebug", "refreshContinueReading exception", e)
         }
@@ -216,79 +249,119 @@ class LibraryRepositoryImpl(
         return libraries
     }
 
-    private suspend fun refreshContinueReadingInternal(
+    private fun buildContinueReadingList(
         config: JellyfinConfig,
         libraryId: String?,
+        resumeDtos: List<JellyfinItemDto>,
         localProgressMap: Map<String, LocalBookProgress>,
-        knownBooks: List<Book>
-    ) {
-        val knownById = knownBooks.associateBy { it.id }
-        val allowedLibraryIds = cachedLibraries.map { it.id }.toSet()
+        knownBooks: List<Book>,
+        existingResumeBooks: List<Book>
+    ): List<Book> {
+        val knownById = (existingResumeBooks + knownBooks).associateBy { it.id }
 
-        val remoteResumeBooks = runCatching {
-            apiService.getResumeItems(config = config, parentId = libraryId).items
-                .filter { isSupportedBookItem(it) }
-                .map { dto ->
-                    val existingLibId = knownById[dto.id]?.libraryId ?: libraryId
-                    mapDtoToEnrichedBook(config, dto, existingLibId, localProgressMap)
-                }
-                .filter { book ->
-                    allowedLibraryIds.isEmpty() ||
-                        book.libraryId == null ||
-                        book.libraryId in allowedLibraryIds ||
-                        knownById.containsKey(book.id)
-                }
-        }.onFailure { e ->
-            Log.w("InkFinDebug", "getResumeItems failed, falling back to local/library progress", e)
-        }.getOrDefault(emptyList())
+        val remoteResumeBooks = resumeDtos
+            .filter { isSupportedBookItem(it) }
+            .map { dto ->
+                val existing = knownById[dto.id]
+                val resolvedLibId = existing?.libraryId ?: libraryId
+                mapDtoToEnrichedBook(config, dto, resolvedLibId, localProgressMap, existing)
+            }
 
-        val remoteIds = remoteResumeBooks.map { it.id }.toSet()
-        val fallbackInProgress = knownBooks.filter { book ->
-            book.id !in remoteIds && book.isInProgress
+        val includedIds = mutableSetOf<String>()
+        val combined = mutableListOf<Book>()
+
+        for (book in remoteResumeBooks) {
+            if (!book.isPlayed && includedIds.add(book.id)) {
+                combined += book
+            }
         }
 
-        val combined = (remoteResumeBooks + fallbackInProgress).filter { !it.isPlayed }
-        Log.d("InkFinDebug", "refreshContinueReadingInternal: ${combined.size} continue-reading books")
-        bookCache.setResumeBooks(combined)
+        // Retain any currently cached in-progress resume books first (preserves recency order when returning from reader)
+        for (book in existingResumeBooks) {
+            val latest = knownBooks.find { it.id == book.id } ?: book
+            if (latest.isInProgress && includedIds.add(latest.id)) {
+                combined += latest
+            }
+        }
+
+        // Include any in-progress books from the library fetch that Jellyfin omitted from `/Resume`
+        for (book in knownBooks) {
+            if (book.isInProgress && includedIds.add(book.id)) {
+                combined += book
+            }
+        }
+
+        Log.d("InkFinDebug", "buildContinueReadingList: ${combined.size} continue-reading books")
+        return combined
     }
 
     private fun mapDtoToEnrichedBook(
         config: JellyfinConfig,
         dto: JellyfinItemDto,
         libraryId: String?,
-        localProgressMap: Map<String, LocalBookProgress>
+        localProgressMap: Map<String, LocalBookProgress>,
+        previousBook: Book? = null
     ): Book {
         val primaryTag = dto.imageTags?.get("Primary")
         val coverUrl = if (primaryTag != null) {
             apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
-        } else null
-
-        var book = dto.toDomainBook(coverUrl = coverUrl, libraryId = libraryId)
-        val localProgress = localProgressMap[dto.id]
-        if (localProgress != null) {
-            val resolvedTotal = if (book.pageCount > 0) book.pageCount else localProgress.totalPages
-            val resolvedTicks = if (book.playbackPositionTicks > 0L) {
-                book.playbackPositionTicks
-            } else {
-                ReadingProgress.pageToTicks(localProgress.currentPage)
-            }
-            val resolvedPct = when {
-                book.isPlayed -> 100.0
-                book.playedPercentage > 0.0 -> book.playedPercentage
-                resolvedTotal > 0 && resolvedTicks > 0L -> {
-                    val page = ReadingProgress.ticksToPage(resolvedTicks, resolvedTotal)
-                    ((page + 1).toDouble() / resolvedTotal.toDouble() * 100.0).coerceIn(0.0, 100.0)
-                }
-                localProgress.currentPage > 0 -> localProgress.percentage
-                else -> 0.0
-            }
-            book = book.copy(
-                pageCount = resolvedTotal,
-                playbackPositionTicks = resolvedTicks,
-                playedPercentage = resolvedPct
-            )
+        } else {
+            previousBook?.coverUrl
         }
-        return book
+
+        var book = dto.toDomainBook(
+            coverUrl = coverUrl,
+            libraryId = libraryId ?: previousBook?.libraryId
+        )
+
+        if (book.pageCount <= 0 && previousBook != null && previousBook.pageCount > 0) {
+            book = book.copy(pageCount = previousBook.pageCount)
+        }
+
+        val localProgress = localProgressMap[dto.id]
+        val resolvedTotal = when {
+            book.pageCount > 0 -> book.pageCount
+            localProgress != null && localProgress.totalPages > 0 -> localProgress.totalPages
+            else -> 0
+        }
+
+        val localTicks = if (localProgress != null && localProgress.currentPage > 0) {
+            ReadingProgress.pageToTicks(localProgress.currentPage)
+        } else {
+            0L
+        }
+        val previousTicks = if (previousBook != null && !previousBook.isPlayed) {
+            previousBook.playbackPositionTicks
+        } else {
+            0L
+        }
+
+        val resolvedTicks = if (book.isPlayed) {
+            book.playbackPositionTicks
+        } else {
+            maxOf(book.playbackPositionTicks, localTicks, previousTicks)
+        }
+
+        val computedFromTicks = if (resolvedTotal > 0 && resolvedTicks > 0L) {
+            val page = ReadingProgress.ticksToPage(resolvedTicks, resolvedTotal)
+            if (page > 0) ((page + 1).toDouble() / resolvedTotal.toDouble() * 100.0).coerceIn(0.0, 100.0) else 0.0
+        } else {
+            0.0
+        }
+        val localPct = if (localProgress != null && localProgress.currentPage > 0) localProgress.percentage else 0.0
+        val previousPct = if (previousBook != null && !previousBook.isPlayed) previousBook.playedPercentage else 0.0
+
+        val resolvedPct = if (book.isPlayed) {
+            100.0
+        } else {
+            maxOf(book.playedPercentage, computedFromTicks, localPct, previousPct)
+        }
+
+        return book.copy(
+            pageCount = resolvedTotal,
+            playbackPositionTicks = resolvedTicks,
+            playedPercentage = resolvedPct
+        )
     }
 
     private suspend fun requireJellyfinConfig(): Result<JellyfinConfig> {
