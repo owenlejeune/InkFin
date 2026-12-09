@@ -50,11 +50,11 @@ fun LibraryLoadingSkeleton(
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
+        columns = GridCells.Adaptive(minSize = 100.dp),
         userScrollEnabled = false,
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .alpha(pulseAlpha)
             .semantics { contentDescription = "Loading library" }
@@ -77,13 +77,13 @@ fun LibraryLoadingSkeleton(
             span = { GridItemSpan(maxLineSpan) }
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 repeat(3) {
                     BookCardSkeleton(
                         placeholderColor = placeholderColor,
-                        modifier = Modifier.width(150.dp)
+                        modifier = Modifier.width(120.dp)
                     )
                 }
             }

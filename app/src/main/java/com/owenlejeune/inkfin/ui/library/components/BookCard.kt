@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,10 +33,12 @@ import com.owenlejeune.inkfin.core.domain.model.Book
 @Composable
 fun BookCard(
     book: Book,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showProgressOverlay: Boolean = false
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -72,9 +76,32 @@ fun BookCard(
                         modifier = Modifier.fillMaxSize(0.4f)
                     )
                 }
+
+                if (showProgressOverlay) {
+                    val progressFraction = when {
+                        book.playedPercentage > 0.0 -> (book.playedPercentage / 100.0).toFloat().coerceIn(0.04f, 1f)
+                        book.playbackPositionTicks > 0L -> 0.05f
+                        else -> 0f
+                    }
+
+                    if (progressFraction > 0f) {
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = Color.Black.copy(alpha = 0.55f),
+                            strokeCap = StrokeCap.Butt,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(5.dp)
+                        )
+                    }
+                }
             }
 
-            Column(modifier = Modifier.padding(10.dp)) {
+            Column(modifier = Modifier.padding(8.dp)) {
                 Text(
                     text = book.name,
                     style = MaterialTheme.typography.titleSmallEmphasized,
@@ -97,22 +124,6 @@ fun BookCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                if (book.playedPercentage > 0.0 || book.playbackPositionTicks > 0L) {
-                    val progressFraction = if (book.playedPercentage > 0.0) {
-                        (book.playedPercentage / 100.0).toFloat().coerceIn(0.03f, 1f)
-                    } else {
-                        0.05f
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(MaterialTheme.shapes.extraSmall)
-                    )
-                }
             }
         }
     }
