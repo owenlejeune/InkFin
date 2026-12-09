@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
+import com.owenlejeune.inkfin.core.data.loader.BookFileLoader
 import com.owenlejeune.inkfin.core.data.repository.AuthRepositoryImpl
 import com.owenlejeune.inkfin.core.data.repository.BookCache
 import com.owenlejeune.inkfin.core.data.repository.BookReaderRepositoryImpl
@@ -23,6 +24,7 @@ import com.owenlejeune.inkfin.ui.library.LibraryScreen
 import com.owenlejeune.inkfin.ui.library.LibraryViewModel
 import com.owenlejeune.inkfin.ui.reader.ReaderScreen
 import com.owenlejeune.inkfin.ui.reader.ReaderViewModel
+import java.io.File
 
 sealed interface Screen {
     data object Library : Screen
@@ -38,10 +40,11 @@ fun InkFinNavHost() {
     val apiService = remember { JellyfinApiService() }
     val bookCache = remember { BookCache() }
     val prefsRepo = remember { UserPreferencesRepository(context) }
+    val bookFileLoader = remember { BookFileLoader(File(context.cacheDir, "books")) }
 
     val authRepository = remember { AuthRepositoryImpl(apiService, prefsRepo) }
     val libraryRepository = remember { LibraryRepositoryImpl(apiService, bookCache, prefsRepo) }
-    val readerRepository = remember { BookReaderRepositoryImpl(apiService, bookCache, prefsRepo) }
+    val readerRepository = remember { BookReaderRepositoryImpl(apiService, bookCache, prefsRepo, bookFileLoader) }
 
     val authenticateUseCase = remember { AuthenticateUseCase(authRepository) }
     val getLibrariesUseCase = remember { GetLibrariesUseCase(libraryRepository) }
@@ -49,12 +52,15 @@ fun InkFinNavHost() {
 
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Library) }
 
-    val libraryViewModel: LibraryViewModel = viewModel { LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase) }
+    val libraryViewModel: LibraryViewModel = viewModel {
+        LibraryViewModel(getLibrariesUseCase, getBooksUseCase, authenticateUseCase)
+    }
     val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(readerRepository) }
     val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(readerRepository, prefsRepo) }
 
     val libraryState by libraryViewModel.uiState.collectAsState()
     val booksState by libraryViewModel.books.collectAsState()
+    val continueReadingState by libraryViewModel.continueReadingBooks.collectAsState()
     val detailState by detailViewModel.uiState.collectAsState()
     val readerState by readerViewModel.uiState.collectAsState()
 
@@ -63,6 +69,7 @@ fun InkFinNavHost() {
             LibraryScreen(
                 uiState = libraryState,
                 books = booksState,
+                continueReadingBooks = continueReadingState,
                 onLibrarySelect = libraryViewModel::selectLibrary,
                 onQueryChange = libraryViewModel::onQueryChanged,
                 onRefresh = libraryViewModel::refreshBooks,
@@ -75,7 +82,10 @@ fun InkFinNavHost() {
         is Screen.BookDetail -> {
             BookDetailScreen(
                 uiState = detailState,
-                onBackClick = { currentScreen = Screen.Library },
+                onBackClick = {
+                    libraryViewModel.refreshContinueReading()
+                    currentScreen = Screen.Library
+                },
                 onReadClick = { bookId ->
                     readerViewModel.loadComic(bookId)
                     currentScreen = Screen.Reader(bookId)
@@ -85,13 +95,18 @@ fun InkFinNavHost() {
         is Screen.Reader -> {
             ReaderScreen(
                 uiState = readerState,
-                onBackClick = { currentScreen = Screen.BookDetail(screen.bookId) },
+                onBackClick = {
+                    readerViewModel.onCloseReader()
+                    detailViewModel.loadBook(screen.bookId)
+                    currentScreen = Screen.BookDetail(screen.bookId)
+                },
                 onNextPage = readerViewModel::nextPage,
                 onPreviousPage = readerViewModel::previousPage,
                 onSeekToPage = readerViewModel::seekToPage,
                 onToggleControls = readerViewModel::toggleControls,
                 onToggleDualPage = readerViewModel::setDualPageMode,
-                onToggleRtl = readerViewModel::toggleRtl
+                onToggleRtl = readerViewModel::toggleRtl,
+                onRetry = readerViewModel::retryLoad
             )
         }
     }

@@ -3,8 +3,13 @@ package com.owenlejeune.inkfin.ui.reader
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
+import com.owenlejeune.inkfin.core.domain.model.Book
+import com.owenlejeune.inkfin.core.domain.model.BookContent
 import com.owenlejeune.inkfin.core.domain.model.ComicPage
+import com.owenlejeune.inkfin.core.domain.model.EpubChapter
+import com.owenlejeune.inkfin.core.domain.model.ReadingProgress
 import com.owenlejeune.inkfin.core.domain.repository.BookReaderRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,12 +21,15 @@ data class ReaderUiState(
     val bookId: String = "",
     val bookName: String = "",
     val pages: List<ComicPage> = emptyList(),
+    val epubChapters: List<EpubChapter> = emptyList(),
+    val isEpubMode: Boolean = false,
     val currentPageIndex: Int = 0,
     val totalPages: Int = 0,
     val isDualPageMode: Boolean = false,
     val isRightToLeft: Boolean = false,
     val showControls: Boolean = true,
     val isLoading: Boolean = false,
+    val downloadProgress: Float? = null,
     val errorMessage: String? = null
 )
 
@@ -33,6 +41,8 @@ class ReaderViewModel(
     private val _uiState = MutableStateFlow(ReaderUiState())
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init {
         viewModelScope.launch {
             val isRtl = userPreferencesRepository.isRightToLeftFlow.first()
@@ -41,37 +51,126 @@ class ReaderViewModel(
     }
 
     fun loadComic(bookId: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(bookId = bookId, isLoading = true, errorMessage = null) }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    bookId = bookId,
+                    pages = emptyList(),
+                    epubChapters = emptyList(),
+                    isEpubMode = false,
+                    currentPageIndex = 0,
+                    totalPages = 0,
+                    isLoading = true,
+                    downloadProgress = null,
+                    errorMessage = null
+                )
+            }
+
+            var latestBook: Book? = null
+            var detailsError: Throwable? = null
+
             readerRepository.getBookDetails(bookId).collect { result ->
                 result.onSuccess { book ->
-                    val pageCount = book.pageCount
-                    val startPage = if (book.playbackPositionTicks > 0 && pageCount > 0) {
-                        (book.playbackPositionTicks / 10_000_000L).toInt().coerceIn(0, pageCount - 1)
-                    } else 0
+                    latestBook = book
+                    _uiState.update { state -> state.copy(bookName = book.name) }
+                }.onFailure { error ->
+                    detailsError = error
+                }
+            }
 
-                    _uiState.update {
-                        it.copy(
-                            bookName = book.name,
-                            totalPages = pageCount,
-                            currentPageIndex = startPage
+            val resolvedBook = latestBook
+            if (resolvedBook == null) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        downloadProgress = null,
+                        errorMessage = detailsError?.localizedMessage ?: "Unable to load book details"
+                    )
+                }
+                return@launch
+            }
+
+            val contentResult = readerRepository.loadBookContent(bookId) { progress ->
+                _uiState.update { it.copy(downloadProgress = progress) }
+            }
+
+            contentResult.onSuccess { content ->
+                val savedTicks = resolvedBook.playbackPositionTicks
+                when (content) {
+                    is BookContent.ImagePages -> {
+                        val actualTotal = content.pages.size
+                        val startPage = ReadingProgress.ticksToPage(savedTicks, actualTotal)
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                downloadProgress = null,
+                                isEpubMode = false,
+                                pages = content.pages,
+                                epubChapters = emptyList(),
+                                totalPages = actualTotal,
+                                currentPageIndex = startPage
+                            )
+                        }
+                        readerRepository.startReadingSession(
+                            bookId = bookId,
+                            currentPage = startPage,
+                            totalPages = actualTotal,
+                            isEpub = false
                         )
                     }
-
-                    fetchPages(bookId, pageCount)
-                }.onFailure { error ->
-                    _uiState.update { it.copy(isLoading = false, errorMessage = error.localizedMessage) }
+                    is BookContent.ReflowableEpub -> {
+                        val actualTotal = content.chapters.size
+                        val startChapter = resolveEpubChapterFromTicks(savedTicks, actualTotal)
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                downloadProgress = null,
+                                isEpubMode = true,
+                                pages = emptyList(),
+                                epubChapters = content.chapters,
+                                totalPages = actualTotal,
+                                currentPageIndex = startChapter
+                            )
+                        }
+                        readerRepository.startReadingSession(
+                            bookId = bookId,
+                            currentPage = startChapter,
+                            totalPages = actualTotal,
+                            isEpub = true
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        downloadProgress = null,
+                        errorMessage = error.localizedMessage ?: "Failed to load book file"
+                    )
                 }
             }
         }
     }
 
-    private suspend fun fetchPages(bookId: String, totalPages: Int) {
-        val pagesResult = readerRepository.getComicPages(bookId, totalPages)
-        pagesResult.onSuccess { list ->
-            _uiState.update { it.copy(isLoading = false, pages = list) }
-        }.onFailure { error ->
-            _uiState.update { it.copy(isLoading = false, errorMessage = error.localizedMessage) }
+    fun retryLoad() {
+        val currentBookId = _uiState.value.bookId
+        if (currentBookId.isNotEmpty()) {
+            loadComic(currentBookId)
+        }
+    }
+
+    fun onCloseReader() {
+        val state = _uiState.value
+        if (state.bookId.isNotEmpty() && state.totalPages > 0) {
+            viewModelScope.launch {
+                readerRepository.stopReadingSession(
+                    bookId = state.bookId,
+                    currentPage = state.currentPageIndex,
+                    totalPages = state.totalPages,
+                    isEpub = state.isEpubMode
+                )
+            }
         }
     }
 
@@ -100,7 +199,7 @@ class ReaderViewModel(
 
     fun nextPage() {
         val state = _uiState.value
-        val step = if (state.isDualPageMode) 2 else 1
+        val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex + step).coerceAtMost((state.totalPages - 1).coerceAtLeast(0))
         if (newIndex != state.currentPageIndex) {
             _uiState.update { it.copy(currentPageIndex = newIndex) }
@@ -110,7 +209,7 @@ class ReaderViewModel(
 
     fun previousPage() {
         val state = _uiState.value
-        val step = if (state.isDualPageMode) 2 else 1
+        val step = if (!state.isEpubMode && state.isDualPageMode) 2 else 1
         val newIndex = (state.currentPageIndex - step).coerceAtLeast(0)
         if (newIndex != state.currentPageIndex) {
             _uiState.update { it.copy(currentPageIndex = newIndex) }
@@ -120,8 +219,24 @@ class ReaderViewModel(
 
     private fun saveProgress(pageIndex: Int) {
         val state = _uiState.value
+        if (state.bookId.isEmpty() || state.totalPages <= 0) return
         viewModelScope.launch {
-            readerRepository.saveReadingProgress(state.bookId, pageIndex, state.totalPages)
+            readerRepository.saveReadingProgress(
+                bookId = state.bookId,
+                currentPage = pageIndex,
+                totalPages = state.totalPages,
+                isEpub = state.isEpubMode
+            )
+        }
+    }
+
+    private fun resolveEpubChapterFromTicks(ticks: Long, chapterCount: Int): Int {
+        if (ticks <= 0L || chapterCount <= 1) return 0
+        val fraction = ticks.toDouble() / ReadingProgress.EPUB_DURATION_TICKS.toDouble()
+        return if (fraction in 0.0..1.0 && ticks >= ReadingProgress.TICKS_PER_PAGE * chapterCount) {
+            (fraction * chapterCount).toInt().coerceIn(0, chapterCount - 1)
+        } else {
+            ReadingProgress.ticksToPage(ticks, chapterCount)
         }
     }
 }

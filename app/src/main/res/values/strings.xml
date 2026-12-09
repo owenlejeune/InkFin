@@ -13,9 +13,12 @@
     <string name="action_refresh">Refresh</string>
     <string name="placeholder_search">Search books &amp; comics…</string>
     <string name="filter_all">All</string>
-    <string name="empty_library_message">No books or comics found. Pull to refresh or check server.</string>
+    <string name="section_continue_reading">Continue Reading</string>
+    <string name="section_all_books">Library</string>
+    <string name="empty_library_message">No books or comics found. Refresh or check your Jellyfin book library.</string>
     <string name="default_library_name">Library</string>
     <string name="unknown_book">Unknown Book</string>
+    <string name="btn_retry">Retry</string>
 
     <string name="title_book_details">Book Details</string>
     <string name="action_back">Back</string>
@@ -30,6 +33,9 @@
     <string name="action_toggle_dual_page">Toggle Dual Page</string>
     <string name="action_toggle_manga_mode">Toggle Manga Mode</string>
     <string name="label_page_indicator">Page %1$d of %2$d</string>
+    <string name="label_chapter_indicator">Chapter %1$d of %2$d</string>
+    <string name="label_downloading_book">Downloading book… %1$d%%</string>
+    <string name="label_preparing_book">Preparing book…</string>
     <string name="label_rtl_manga">RTL (Manga)</string>
     <string name="accessibility_page_number">Page %1$d</string>
 </resources>

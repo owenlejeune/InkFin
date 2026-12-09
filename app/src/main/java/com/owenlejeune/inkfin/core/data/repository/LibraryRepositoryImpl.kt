@@ -1,11 +1,15 @@
 package com.owenlejeune.inkfin.core.data.repository
 
+import android.util.Log
+import com.owenlejeune.inkfin.core.data.datastore.LocalBookProgress
 import com.owenlejeune.inkfin.core.data.datastore.UserPreferencesRepository
 import com.owenlejeune.inkfin.core.domain.model.Book
 import com.owenlejeune.inkfin.core.domain.model.Library
+import com.owenlejeune.inkfin.core.domain.model.ReadingProgress
 import com.owenlejeune.inkfin.core.domain.repository.LibraryRepository
 import com.owenlejeune.inkfin.core.network.JellyfinApiService
 import com.owenlejeune.inkfin.core.network.JellyfinConfig
+import com.owenlejeune.inkfin.core.network.model.JellyfinItemDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -17,44 +21,81 @@ class LibraryRepositoryImpl(
     private val preferencesRepository: UserPreferencesRepository
 ) : LibraryRepository {
 
+    companion object {
+        val BOOK_COLLECTION_TYPES = setOf("books", "comics", "book", "comic")
+
+        val SUPPORTED_BOOK_CONTAINERS = setOf(
+            "epub", "mobi", "pdf", "cbz", "cbr", "cbt", "cb7",
+            "zip", "rar", "azw3", "azw", "kpf", "fb2", "djvu"
+        )
+
+        val FOLDER_TYPES = setOf(
+            "folder", "collectionfolder", "userrootfolder", "boxset"
+        )
+
+        val NON_BOOK_TYPES = setOf(
+            "movie", "series", "season", "episode", "audio", "musicalbum",
+            "musicvideo", "audiobook", "photo", "person", "studio", "genre",
+            "year", "playlist", "musicartist", "collectionfolder", "userrootfolder",
+            "channel", "folder", "boxset"
+        )
+
+        val NON_BOOK_EXTENSIONS = setOf(
+            "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "mp3", "flac",
+            "m4a", "m4b", "aac", "ogg", "wav", "wma", "jpg", "jpeg", "png",
+            "gif", "bmp", "nfo", "xml"
+        )
+
+        fun isBookCollectionView(dto: JellyfinItemDto): Boolean {
+            val type = dto.collectionType?.lowercase()
+            val nameLower = dto.name?.lowercase() ?: ""
+            return if (type != null) {
+                type in BOOK_COLLECTION_TYPES
+            } else {
+                nameLower.contains("book") ||
+                    nameLower.contains("comic") ||
+                    nameLower.contains("manga") ||
+                    nameLower.contains("novel") ||
+                    nameLower.contains("read")
+            }
+        }
+
+        fun isSupportedBookItem(dto: JellyfinItemDto): Boolean {
+            if (dto.isFolder == true) return false
+            val type = dto.type?.lowercase()
+            if (type != null && type in FOLDER_TYPES) return false
+
+            val mediaType = dto.mediaType?.lowercase()
+            val container = dto.resolvedContainer?.lowercase()
+            val path = dto.resolvedPath?.lowercase() ?: ""
+            val ext = if (path.contains(".")) path.substringAfterLast('.', "").lowercase() else ""
+
+            return when {
+                type == "book" || mediaType == "book" -> true
+                type != null && type in NON_BOOK_TYPES -> false
+                container != null && container in SUPPORTED_BOOK_CONTAINERS -> true
+                container != null && container in NON_BOOK_EXTENSIONS -> false
+                ext.isNotEmpty() && ext in SUPPORTED_BOOK_CONTAINERS -> true
+                ext.isNotEmpty() && ext in NON_BOOK_EXTENSIONS -> false
+                type == null && container == null && ext.isEmpty() -> true
+                else -> false
+            }
+        }
+    }
+
+    @Volatile
+    private var cachedLibraries: List<Library> = emptyList()
+
     override fun getLibraries(): Flow<Result<List<Library>>> = flow {
-        val serverConfig = preferencesRepository.serverConfigFlow.first()
-        if (serverConfig.token.isNullOrEmpty() || serverConfig.userId.isNullOrEmpty()) {
-            emit(Result.failure(IllegalStateException("Not authenticated")))
+        val config = requireJellyfinConfig().getOrElse { error ->
+            emit(Result.failure(error))
             return@flow
         }
 
-        val config = JellyfinConfig(
-            serverUrl = serverConfig.serverUrl,
-            accessToken = serverConfig.token,
-            userId = serverConfig.userId
-        )
-
         val result = runCatching {
-            val response = apiService.getUserLibraries(config)
-            val bookCollectionTypes = setOf("books", "comics", "book", "comic")
-
-            response.items
-                .filter { dto ->
-                    val type = dto.collectionType?.lowercase()
-                    if (type != null) {
-                        type in bookCollectionTypes
-                    } else {
-                        val nameLower = dto.name?.lowercase() ?: ""
-                        nameLower.contains("book") ||
-                                nameLower.contains("comic") ||
-                                nameLower.contains("manga") ||
-                                nameLower.contains("novel") ||
-                                nameLower.contains("read")
-                    }
-                }
-                .map { dto ->
-                    Library(
-                        id = dto.id,
-                        name = dto.name ?: "Library",
-                        collectionType = dto.collectionType
-                    )
-                }
+            fetchMatchedLibraries(config)
+        }.onFailure { e ->
+            Log.e("InkFinDebug", "getLibraries exception", e)
         }
         emit(result)
     }
@@ -62,54 +103,205 @@ class LibraryRepositoryImpl(
     override fun getBooks(libraryId: String?, query: String?): Flow<List<Book>> {
         return bookCache.books.map { books ->
             books.filter { book ->
-                query.isNullOrEmpty() || book.name.contains(query, ignoreCase = true) ||
-                        (book.seriesName?.contains(query, ignoreCase = true) == true)
+                val matchesLibrary = libraryId.isNullOrEmpty() ||
+                    book.libraryId == null ||
+                    book.libraryId == libraryId ||
+                    book.parentId == libraryId
+                val matchesQuery = query.isNullOrBlank() ||
+                    book.name.contains(query, ignoreCase = true) ||
+                    (book.seriesName?.contains(query, ignoreCase = true) == true) ||
+                    book.authors.any { it.contains(query, ignoreCase = true) }
+                matchesLibrary && matchesQuery
+            }
+        }
+    }
+
+    override fun getContinueReadingBooks(libraryId: String?): Flow<List<Book>> {
+        return bookCache.resumeBooks.map { resumeList ->
+            resumeList.filter { book ->
+                libraryId.isNullOrEmpty() ||
+                    book.libraryId == null ||
+                    book.libraryId == libraryId ||
+                    book.parentId == libraryId
             }
         }
     }
 
     override suspend fun refreshBooks(libraryId: String?, query: String?): Result<Unit> {
+        Log.d("InkFinDebug", "refreshBooks starting: libraryId=$libraryId, query=$query")
         return runCatching {
-            val serverConfig = preferencesRepository.serverConfigFlow.first()
-            if (serverConfig.token.isNullOrEmpty() || serverConfig.userId.isNullOrEmpty()) {
-                throw IllegalStateException("Not authenticated")
+            val config = requireJellyfinConfig().getOrThrow()
+            val localProgressMap = preferencesRepository.localBookProgressFlow.first()
+
+            val rawItemsWithLibrary: List<Pair<String?, JellyfinItemDto>> = if (!libraryId.isNullOrEmpty()) {
+                val response = apiService.getLibraryItems(
+                    config = config,
+                    parentId = libraryId,
+                    includeItemTypes = null,
+                    searchTerm = query
+                )
+                response.items.map { libraryId to it }
+            } else {
+                // Scope fetches per book library view (matching JellyBook's fetchCategories -> getComics(comicsId))
+                val libraries = cachedLibraries.ifEmpty {
+                    runCatching { fetchMatchedLibraries(config) }.getOrDefault(emptyList())
+                }
+                if (libraries.isNotEmpty()) {
+                    libraries.flatMap { lib ->
+                        val response = apiService.getLibraryItems(
+                            config = config,
+                            parentId = lib.id,
+                            includeItemTypes = null,
+                            searchTerm = query
+                        )
+                        response.items.map { lib.id to it }
+                    }
+                } else {
+                    val response = apiService.getLibraryItems(
+                        config = config,
+                        parentId = null,
+                        includeItemTypes = "Book",
+                        mediaTypes = "Book",
+                        searchTerm = query
+                    )
+                    response.items.map { null to it }
+                }
             }
 
-            val config = JellyfinConfig(
+            val books = rawItemsWithLibrary
+                .filter { (_, dto) -> isSupportedBookItem(dto) }
+                .distinctBy { (_, dto) -> dto.id }
+                .map { (libId, dto) ->
+                    mapDtoToEnrichedBook(config, dto, libId, localProgressMap)
+                }
+                .sortedWith(
+                    compareByDescending<Book> { it.isFavorite }
+                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                )
+
+            Log.d("InkFinDebug", "refreshBooks: saving ${books.size} books to cache")
+            bookCache.setBooks(books)
+
+            // Refresh Continue Reading items alongside library items
+            refreshContinueReadingInternal(config, libraryId, localProgressMap, books)
+        }.onFailure { e ->
+            Log.e("InkFinDebug", "refreshBooks exception", e)
+        }
+    }
+
+    override suspend fun refreshContinueReading(libraryId: String?): Result<Unit> {
+        return runCatching {
+            val config = requireJellyfinConfig().getOrThrow()
+            val localProgressMap = preferencesRepository.localBookProgressFlow.first()
+            val currentBooks = bookCache.books.first()
+            refreshContinueReadingInternal(config, libraryId, localProgressMap, currentBooks)
+        }.onFailure { e ->
+            Log.e("InkFinDebug", "refreshContinueReading exception", e)
+        }
+    }
+
+    private suspend fun fetchMatchedLibraries(config: JellyfinConfig): List<Library> {
+        val response = apiService.getUserLibraries(config)
+        val libraries = response.items
+            .filter { isBookCollectionView(it) }
+            .map { dto ->
+                Library(
+                    id = dto.id,
+                    name = dto.name ?: "Library",
+                    collectionType = dto.collectionType
+                )
+            }
+        cachedLibraries = libraries
+        Log.d("InkFinDebug", "fetchMatchedLibraries: matched ${libraries.size} book libraries")
+        return libraries
+    }
+
+    private suspend fun refreshContinueReadingInternal(
+        config: JellyfinConfig,
+        libraryId: String?,
+        localProgressMap: Map<String, LocalBookProgress>,
+        knownBooks: List<Book>
+    ) {
+        val knownById = knownBooks.associateBy { it.id }
+        val allowedLibraryIds = cachedLibraries.map { it.id }.toSet()
+
+        val remoteResumeBooks = runCatching {
+            apiService.getResumeItems(config = config, parentId = libraryId).items
+                .filter { isSupportedBookItem(it) }
+                .map { dto ->
+                    val existingLibId = knownById[dto.id]?.libraryId ?: libraryId
+                    mapDtoToEnrichedBook(config, dto, existingLibId, localProgressMap)
+                }
+                .filter { book ->
+                    allowedLibraryIds.isEmpty() ||
+                        book.libraryId == null ||
+                        book.libraryId in allowedLibraryIds ||
+                        knownById.containsKey(book.id)
+                }
+        }.onFailure { e ->
+            Log.w("InkFinDebug", "getResumeItems failed, falling back to local/library progress", e)
+        }.getOrDefault(emptyList())
+
+        val remoteIds = remoteResumeBooks.map { it.id }.toSet()
+        val fallbackInProgress = knownBooks.filter { book ->
+            book.id !in remoteIds && book.isInProgress
+        }
+
+        val combined = (remoteResumeBooks + fallbackInProgress).filter { !it.isPlayed }
+        Log.d("InkFinDebug", "refreshContinueReadingInternal: ${combined.size} continue-reading books")
+        bookCache.setResumeBooks(combined)
+    }
+
+    private fun mapDtoToEnrichedBook(
+        config: JellyfinConfig,
+        dto: JellyfinItemDto,
+        libraryId: String?,
+        localProgressMap: Map<String, LocalBookProgress>
+    ): Book {
+        val primaryTag = dto.imageTags?.get("Primary")
+        val coverUrl = if (primaryTag != null) {
+            apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
+        } else null
+
+        var book = dto.toDomainBook(coverUrl = coverUrl, libraryId = libraryId)
+        val localProgress = localProgressMap[dto.id]
+        if (localProgress != null) {
+            val resolvedTotal = if (book.pageCount > 0) book.pageCount else localProgress.totalPages
+            val resolvedTicks = if (book.playbackPositionTicks > 0L) {
+                book.playbackPositionTicks
+            } else {
+                ReadingProgress.pageToTicks(localProgress.currentPage)
+            }
+            val resolvedPct = when {
+                book.isPlayed -> 100.0
+                book.playedPercentage > 0.0 -> book.playedPercentage
+                resolvedTotal > 0 && resolvedTicks > 0L -> {
+                    val page = ReadingProgress.ticksToPage(resolvedTicks, resolvedTotal)
+                    ((page + 1).toDouble() / resolvedTotal.toDouble() * 100.0).coerceIn(0.0, 100.0)
+                }
+                localProgress.currentPage > 0 -> localProgress.percentage
+                else -> 0.0
+            }
+            book = book.copy(
+                pageCount = resolvedTotal,
+                playbackPositionTicks = resolvedTicks,
+                playedPercentage = resolvedPct
+            )
+        }
+        return book
+    }
+
+    private suspend fun requireJellyfinConfig(): Result<JellyfinConfig> {
+        val serverConfig = preferencesRepository.serverConfigFlow.first()
+        if (serverConfig.token.isNullOrEmpty() || serverConfig.userId.isNullOrEmpty()) {
+            return Result.failure(IllegalStateException("Not authenticated"))
+        }
+        return Result.success(
+            JellyfinConfig(
                 serverUrl = serverConfig.serverUrl,
                 accessToken = serverConfig.token,
                 userId = serverConfig.userId
             )
-
-            val itemsResponse = apiService.getLibraryItems(
-                config = config,
-                parentId = libraryId,
-                includeItemTypes = "Book",
-                searchTerm = query
-            )
-
-            val supportedContainers = setOf("epub", "mobi", "pdf", "cbz", "cbr", "zip", "rar", "azw3", "fb2")
-
-            val books = itemsResponse.items
-                .filter { dto ->
-                    val container = dto.container?.lowercase()
-                    val path = dto.path?.lowercase() ?: ""
-                    when {
-                        container != null -> container in supportedContainers
-                        path.contains(".") -> path.substringAfterLast('.', "") in supportedContainers
-                        else -> true
-                    }
-                }
-                .map { dto ->
-                    val primaryTag = dto.imageTags?.get("Primary")
-                    val coverUrl = if (primaryTag != null) {
-                        apiService.getImageUrl(config, dto.id, "Primary", primaryTag)
-                    } else null
-
-                    dto.toDomainBook(coverUrl = coverUrl)
-                }
-
-            bookCache.setBooks(books)
-        }
+        )
     }
 }

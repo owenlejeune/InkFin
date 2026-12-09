@@ -1,5 +1,6 @@
 package com.owenlejeune.inkfin.ui.reader
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,9 +36,27 @@ fun TwoPageReaderLayout(
     onTapCenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var totalDrag by remember { mutableFloatStateOf(0f) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(isRightToLeft, isDualPageMode) {
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDrag += dragAmount
+                    },
+                    onDragEnd = {
+                        if (totalDrag > 50f) {
+                            if (isRightToLeft) onTapRight() else onTapLeft()
+                        } else if (totalDrag < -50f) {
+                            if (isRightToLeft) onTapLeft() else onTapRight()
+                        }
+                    }
+                )
+            }
             .pointerInput(isRightToLeft, isDualPageMode) {
                 detectTapGestures { offset ->
                     val width = size.width

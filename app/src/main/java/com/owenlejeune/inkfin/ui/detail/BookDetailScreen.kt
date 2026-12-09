@@ -142,23 +142,30 @@ fun BookDetailScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.label_pages, book.pageCount),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        if (book.playedPercentage > 0) {
+                        if (book.pageCount > 0) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = stringResource(R.string.label_progress_percent, book.playedPercentage.toInt()),
+                                text = stringResource(R.string.label_pages, book.pageCount),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (book.playedPercentage > 0.0 || book.playbackPositionTicks > 0L) {
+                            val displayPercent = if (book.playedPercentage > 0.0) {
+                                book.playedPercentage.toInt().coerceIn(1, 100)
+                            } else {
+                                1
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.label_progress_percent, displayPercent),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             LinearProgressIndicator(
-                                progress = { (book.playedPercentage / 100.0).toFloat() },
+                                progress = { (displayPercent / 100.0).toFloat() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
@@ -181,7 +188,7 @@ fun BookDetailScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(
-                            if (book.playedPercentage > 0) R.string.btn_continue_reading else R.string.btn_start_reading
+                            if (book.isInProgress) R.string.btn_continue_reading else R.string.btn_start_reading
                         ),
                         style = MaterialTheme.typography.titleMedium
                     )
