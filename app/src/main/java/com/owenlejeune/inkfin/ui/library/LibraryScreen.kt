@@ -107,6 +107,7 @@ fun LibraryScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -130,7 +131,8 @@ fun LibraryScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -150,7 +152,7 @@ fun LibraryScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(top = innerPadding.calculateTopPadding())
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize()
@@ -183,7 +185,12 @@ fun LibraryScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(32.dp),
+                            .padding(
+                                start = 32.dp,
+                                end = 32.dp,
+                                top = 32.dp,
+                                bottom = 32.dp + innerPadding.calculateBottomPadding()
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!uiState.errorMessage.isNullOrBlank()) {
@@ -212,7 +219,12 @@ fun LibraryScreen(
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 150.dp),
                         state = gridState,
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = 16.dp,
+                            end = 16.dp,
+                            bottom = 16.dp + innerPadding.calculateBottomPadding()
+                        ),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
