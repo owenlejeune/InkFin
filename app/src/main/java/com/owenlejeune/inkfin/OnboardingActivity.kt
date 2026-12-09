@@ -8,11 +8,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.owenlejeune.inkfin.core.data.di.AppContainer
 import com.owenlejeune.inkfin.core.data.viewmodel.LoginViewModel
 import com.owenlejeune.inkfin.ui.screens.LoginScreen
 import com.owenlejeune.inkfin.ui.theme.InkFinTheme
+import org.koin.androidx.compose.koinViewModel
 
 class OnboardingActivity : ComponentActivity() {
 
@@ -20,13 +19,9 @@ class OnboardingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val appContainer = AppContainer(applicationContext)
-
         setContent {
             InkFinTheme {
-                val loginViewModel: LoginViewModel = viewModel {
-                    LoginViewModel(appContainer.authenticateUseCase)
-                }
+                val loginViewModel: LoginViewModel = koinViewModel()
                 val uiState by loginViewModel.uiState.collectAsState()
 
                 LaunchedEffect(uiState.isAuthenticated) {

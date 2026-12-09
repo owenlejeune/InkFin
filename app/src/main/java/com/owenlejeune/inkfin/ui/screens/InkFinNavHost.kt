@@ -9,12 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.owenlejeune.inkfin.OnboardingActivity
-import com.owenlejeune.inkfin.core.data.di.AppContainer
 import com.owenlejeune.inkfin.core.data.viewmodel.BookDetailViewModel
 import com.owenlejeune.inkfin.core.data.viewmodel.LibraryViewModel
 import com.owenlejeune.inkfin.core.data.viewmodel.ReaderViewModel
+import org.koin.androidx.compose.koinViewModel
 
 sealed interface Screen {
     data object Library : Screen
@@ -25,20 +24,12 @@ sealed interface Screen {
 @Composable
 fun InkFinNavHost() {
     val context = LocalContext.current
-    val appContainer = remember(context) { AppContainer(context) }
 
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Library) }
 
-    val libraryViewModel: LibraryViewModel = viewModel {
-        LibraryViewModel(
-            appContainer.getLibrariesUseCase,
-            appContainer.getBooksUseCase,
-            appContainer.authenticateUseCase,
-            appContainer.libraryRepository
-        )
-    }
-    val detailViewModel: BookDetailViewModel = viewModel { BookDetailViewModel(appContainer.readerRepository) }
-    val readerViewModel: ReaderViewModel = viewModel { ReaderViewModel(appContainer.readerRepository, appContainer.prefsRepo) }
+    val libraryViewModel: LibraryViewModel = koinViewModel()
+    val detailViewModel: BookDetailViewModel = koinViewModel()
+    val readerViewModel: ReaderViewModel = koinViewModel()
 
     val libraryState by libraryViewModel.uiState.collectAsState()
     val booksState by libraryViewModel.books.collectAsState()

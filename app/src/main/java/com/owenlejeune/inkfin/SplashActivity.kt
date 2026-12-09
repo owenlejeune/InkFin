@@ -24,11 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.owenlejeune.inkfin.core.data.di.AppContainer
 import com.owenlejeune.inkfin.core.data.viewmodel.SplashDestination
 import com.owenlejeune.inkfin.core.data.viewmodel.SplashViewModel
 import com.owenlejeune.inkfin.ui.theme.InkFinTheme
+import org.koin.androidx.compose.koinViewModel
 
 @SuppressLint("CustomSplashScreen")
 class SplashActivity : ComponentActivity() {
@@ -37,13 +36,9 @@ class SplashActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val appContainer = AppContainer(applicationContext)
-
         setContent {
             InkFinTheme {
-                val splashViewModel: SplashViewModel = viewModel {
-                    SplashViewModel(appContainer.validateSessionUseCase)
-                }
+                val splashViewModel: SplashViewModel = koinViewModel()
                 val destination by splashViewModel.destination.collectAsState()
 
                 LaunchedEffect(destination) {
