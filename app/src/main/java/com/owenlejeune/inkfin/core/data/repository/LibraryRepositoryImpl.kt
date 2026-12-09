@@ -178,15 +178,12 @@ class LibraryRepositoryImpl(
                 }
 
                 val books = rawItemsWithLibrary
-                    .filter { (_, dto) -> isSupportedBookItem(dto) }
-                    .distinctBy { (_, dto) -> dto.id }
-                    .map { (libId, dto) ->
+                    .filter { [_, dto] -> isSupportedBookItem(dto) }
+                    .distinctBy { [_, dto] -> dto.id }
+                    .map { [libId, dto] ->
                         mapDtoToEnrichedBook(config, dto, libId, localProgressMap, previousById[dto.id])
                     }
-                    .sortedWith(
-                        compareByDescending<Book> { it.isFavorite }
-                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-                    )
+                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName })
 
                 val resumeDtos = resumeResponseDeferred.await()
                 val resumeBooks = buildContinueReadingList(

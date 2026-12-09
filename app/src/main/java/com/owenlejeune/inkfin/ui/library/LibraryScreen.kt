@@ -285,7 +285,7 @@ fun LibraryScreen(
                         }
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 100.dp),
+                            columns = GridCells.Adaptive(minSize = 120.dp),
                             state = gridState,
                             contentPadding = PaddingValues(
                                 start = 12.dp,

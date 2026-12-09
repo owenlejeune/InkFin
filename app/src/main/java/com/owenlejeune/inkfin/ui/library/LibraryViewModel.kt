@@ -76,8 +76,8 @@ class LibraryViewModel(
                         }
                         .sortedWith(
                             when (state.sortOption) {
-                                SortOption.NAME_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-                                SortOption.NAME_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.name }
+                                SortOption.NAME_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName }
+                                SortOption.NAME_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.effectiveSortName }
                                 SortOption.AUTHOR_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
                                 SortOption.AUTHOR_DESC -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.authors.firstOrNull() ?: it.seriesName ?: "" }
                                 SortOption.PROGRESS_DESC -> compareByDescending { it.playedPercentage }

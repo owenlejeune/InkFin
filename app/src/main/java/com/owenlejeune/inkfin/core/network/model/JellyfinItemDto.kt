@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 data class JellyfinItemDto(
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String? = null,
+    @SerialName("SortName") val sortName: String? = null,
     @SerialName("ServerId") val serverId: String? = null,
     @SerialName("ParentId") val parentId: String? = null,
     @SerialName("Etag") val etag: String? = null,
@@ -85,7 +86,8 @@ data class JellyfinItemDto(
             container = resolvedContainer,
             path = resolvedPath,
             etag = resolvedEtag,
-            isFolder = isFolder == true || type.equals("Folder", ignoreCase = true) || type.equals("BoxSet", ignoreCase = true)
+            isFolder = isFolder == true || type.equals("Folder", ignoreCase = true) || type.equals("BoxSet", ignoreCase = true),
+            sortName = sortName
         )
     }
 }

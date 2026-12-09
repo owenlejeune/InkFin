@@ -19,8 +19,12 @@ data class Book(
     val container: String? = null,
     val path: String? = null,
     val etag: String? = null,
-    val isFolder: Boolean = false
+    val isFolder: Boolean = false,
+    val sortName: String? = null
 ) {
+    val effectiveSortName: String
+        get() = sortName?.takeIf { it.isNotBlank() } ?: name
+
     val fileExtension: String
         get() {
             val fromContainer = container?.trim()?.trimStart('.')?.lowercase()
@@ -32,6 +36,7 @@ data class Book(
                 ""
             }
         }
+
 
     val isInProgress: Boolean
         get() = !isPlayed && (playbackPositionTicks > 0L || (playedPercentage > 0.0 && playedPercentage < 100.0))
