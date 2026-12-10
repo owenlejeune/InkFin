@@ -29,23 +29,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.owenlejeune.inkfin.R
-import com.owenlejeune.inkfin.core.data.viewmodel.BookDetailUiState
+import com.owenlejeune.inkfin.core.data.viewmodel.BookDetailViewModel
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BookDetailScreen(
-    uiState: BookDetailUiState,
+    bookId: String,
     onBackClick: () -> Unit,
-    onReadClick: (bookId: String) -> Unit
+    onReadClick: (bookId: String) -> Unit,
+    detailViewModel: BookDetailViewModel = koinViewModel(
+        key = bookId,
+        parameters = { parametersOf(bookId) }
+    )
 ) {
+    val uiState by detailViewModel.uiState.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
 
     Scaffold(
@@ -61,7 +70,8 @@ fun BookDetailScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background
                 )
             )
         }

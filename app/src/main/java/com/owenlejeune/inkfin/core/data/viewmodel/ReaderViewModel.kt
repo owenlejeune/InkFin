@@ -45,11 +45,12 @@ data class ReaderUiState(
 }
 
 class ReaderViewModel(
+    val bookId: String,
     private val readerRepository: BookReaderRepository,
     private val userPreferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ReaderUiState())
+    private val _uiState = MutableStateFlow(ReaderUiState(bookId = bookId))
     val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -59,14 +60,15 @@ class ReaderViewModel(
             val isRtl = userPreferencesRepository.isRightToLeftFlow.first()
             _uiState.update { it.copy(isRightToLeft = isRtl) }
         }
+        loadComic(bookId)
     }
 
-    fun loadComic(bookId: String) {
+    fun loadComic(targetBookId: String = bookId) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    bookId = bookId,
+                    bookId = targetBookId,
                     pages = emptyList(),
                     epubChapters = emptyList(),
                     isEpubMode = false,
@@ -82,7 +84,7 @@ class ReaderViewModel(
             var latestBook: Book? = null
             var detailsError: Throwable? = null
 
-            readerRepository.getBookDetails(bookId).collect { result ->
+            readerRepository.getBookDetails(targetBookId).collect { result ->
                 result.onSuccess { book ->
                     latestBook = book
                     _uiState.update { state -> state.copy(bookName = book.name) }
@@ -103,7 +105,7 @@ class ReaderViewModel(
                 return@launch
             }
 
-            val contentResult = readerRepository.loadBookContent(bookId) { progress ->
+            val contentResult = readerRepository.loadBookContent(targetBookId) { progress ->
                 _uiState.update { it.copy(downloadProgress = progress) }
             }
 
@@ -126,7 +128,7 @@ class ReaderViewModel(
                             )
                         }
                         readerRepository.startReadingSession(
-                            bookId = bookId,
+                            bookId = targetBookId,
                             currentPage = startPage,
                             totalPages = actualTotal,
                             isEpub = false
@@ -154,7 +156,7 @@ class ReaderViewModel(
                             )
                         }
                         readerRepository.startReadingSession(
-                            bookId = bookId,
+                            bookId = targetBookId,
                             currentPage = startChapter,
                             totalPages = actualTotal,
                             isEpub = true
@@ -174,7 +176,7 @@ class ReaderViewModel(
     }
 
     fun retryLoad() {
-        val currentBookId = _uiState.value.bookId
+        val currentBookId = _uiState.value.bookId.ifEmpty { bookId }
         if (currentBookId.isNotEmpty()) {
             loadComic(currentBookId)
         }

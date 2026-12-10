@@ -54,12 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.owenlejeune.inkfin.R
 import com.owenlejeune.inkfin.core.data.model.Book
-import com.owenlejeune.inkfin.core.data.viewmodel.AuthorGroup
-import com.owenlejeune.inkfin.core.data.viewmodel.CollectionGroup
 import com.owenlejeune.inkfin.core.data.viewmodel.FilterStatus
-import com.owenlejeune.inkfin.core.data.viewmodel.LibraryUiState
+import com.owenlejeune.inkfin.core.data.viewmodel.LibraryViewModel
 import com.owenlejeune.inkfin.core.data.viewmodel.LibraryViewMode
 import com.owenlejeune.inkfin.core.data.viewmodel.SortOption
 import com.owenlejeune.inkfin.ui.components.library.AppBarSearchField
@@ -71,32 +70,24 @@ import com.owenlejeune.inkfin.ui.components.library.FilterSortBottomSheetContent
 import com.owenlejeune.inkfin.ui.components.library.FolderCard
 import com.owenlejeune.inkfin.ui.components.library.LibraryHeaderMenu
 import com.owenlejeune.inkfin.ui.components.library.LibraryLoadingSkeleton
+import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
-    uiState: LibraryUiState,
-    books: List<Book>,
-    continueReadingBooks: List<Book> = emptyList(),
-    authorGroups: List<AuthorGroup> = emptyList(),
-    collectionGroups: List<CollectionGroup> = emptyList(),
-    favoriteBooks: List<Book> = emptyList(),
-    activeAuthorBooks: List<Book> = emptyList(),
-    activeCollectionBooks: List<Book> = emptyList(),
-    onLibrarySelect: (String?) -> Unit,
-    onQueryChange: (String) -> Unit,
-    onViewModeSelect: (LibraryViewMode) -> Unit = {},
-    onAuthorSelect: (String?) -> Unit = {},
-    onCollectionSelect: (String?) -> Unit = {},
-    onFolderSelect: (String?, String?) -> Unit = { _, _ -> },
-    onSortOptionSelect: (SortOption) -> Unit = {},
-    onFilterStatusSelect: (FilterStatus) -> Unit = {},
-    onResetFilterAndSort: () -> Unit = {},
-    onRefresh: () -> Unit,
-    onForegroundResume: () -> Unit = {},
+    libraryViewModel: LibraryViewModel = koinViewModel(),
     onLogoutClick: () -> Unit = {},
     onBookClick: (Book) -> Unit
 ) {
+    val uiState by libraryViewModel.uiState.collectAsStateWithLifecycle()
+    val books by libraryViewModel.books.collectAsStateWithLifecycle()
+    val continueReadingBooks by libraryViewModel.continueReadingBooks.collectAsStateWithLifecycle()
+    val authorGroups by libraryViewModel.authorGroups.collectAsStateWithLifecycle()
+    val collectionGroups by libraryViewModel.collectionGroups.collectAsStateWithLifecycle()
+    val favoriteBooks by libraryViewModel.favoriteBooks.collectAsStateWithLifecycle()
+    val activeAuthorBooks by libraryViewModel.activeAuthorBooks.collectAsStateWithLifecycle()
+    val activeCollectionBooks by libraryViewModel.activeCollectionBooks.collectAsStateWithLifecycle()
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasObservedFirstResume by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -107,7 +98,7 @@ fun LibraryScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (hasObservedFirstResume) {
-                    onForegroundResume()
+                    libraryViewModel.refreshContinueReading()
                 } else {
                     hasObservedFirstResume = true
                 }
@@ -187,7 +178,7 @@ fun LibraryScreen(
                                     },
                                     onClick = {
                                         showProfileMenu = false
-                                        onLogoutClick()
+                                        libraryViewModel.logout(onLogoutClick)
                                     }
                                 )
                             }
@@ -197,7 +188,7 @@ fun LibraryScreen(
                 title = {
                     AppBarSearchField(
                         query = uiState.query,
-                        onQueryChange = onQueryChange,
+                        onQueryChange = libraryViewModel::onQueryChanged,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = 8.dp)
@@ -237,7 +228,7 @@ fun LibraryScreen(
 
             PullToRefreshBox(
                 isRefreshing = uiState.isLoading,
-                onRefresh = onRefresh,
+                onRefresh = libraryViewModel::refreshBooks,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding())
@@ -254,14 +245,14 @@ fun LibraryScreen(
                             item(key = "filter_all") {
                                 FilterChip(
                                     selected = uiState.selectedLibraryId == null,
-                                    onClick = { onLibrarySelect(null) },
+                                    onClick = { libraryViewModel.selectLibrary(null) },
                                     label = { Text(stringResource(R.string.filter_all)) }
                                 )
                             }
                             items(uiState.libraries, key = { it.id }) { library ->
                                 FilterChip(
                                     selected = uiState.selectedLibraryId == library.id,
-                                    onClick = { onLibrarySelect(library.id) },
+                                    onClick = { libraryViewModel.selectLibrary(library.id) },
                                     label = { Text(library.name) }
                                 )
                             }
@@ -283,13 +274,13 @@ fun LibraryScreen(
                             if (!uiState.errorMessage.isNullOrBlank()) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        text = uiState.errorMessage,
+                                        text = uiState.errorMessage ?: "",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.error,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
-                                    Button(onClick = onRefresh) {
+                                    Button(onClick = libraryViewModel::refreshBooks) {
                                         Text(stringResource(R.string.btn_retry))
                                     }
                                 }
@@ -362,25 +353,25 @@ fun LibraryScreen(
                                         selectedAuthor = uiState.selectedAuthor,
                                         selectedCollection = uiState.selectedCollection,
                                         selectedFolderName = uiState.selectedFolderName,
-                                        onViewModeSelect = onViewModeSelect
+                                        onViewModeSelect = libraryViewModel::setViewMode
                                     )
 
                                     if (uiState.selectedAuthor != null) {
                                         FilterChip(
                                             selected = true,
-                                            onClick = { onAuthorSelect(null) },
+                                            onClick = { libraryViewModel.selectAuthor(null) },
                                             label = { Text("← All Authors") }
                                         )
                                     } else if (uiState.selectedCollection != null) {
                                         FilterChip(
                                             selected = true,
-                                            onClick = { onCollectionSelect(null) },
+                                            onClick = { libraryViewModel.selectCollection(null) },
                                             label = { Text("← All Collections") }
                                         )
                                     } else if (uiState.selectedFolderId != null) {
                                         FilterChip(
                                             selected = true,
-                                            onClick = { onFolderSelect(null, null) },
+                                            onClick = { libraryViewModel.selectFolder(null, null) },
                                             label = { Text("← All Folders") }
                                         )
                                     }
@@ -409,7 +400,7 @@ fun LibraryScreen(
                                             if (item.isFolder) {
                                                 FolderCard(
                                                     folderItem = item,
-                                                    onClick = { onFolderSelect(item.id, item.name) }
+                                                    onClick = { libraryViewModel.selectFolder(item.id, item.name) }
                                                 )
                                             } else if (item.book != null) {
                                                 BookCard(book = item.book, onClick = { onBookClick(item.book) })
@@ -438,14 +429,14 @@ fun LibraryScreen(
                                                     authorName = person.name,
                                                     imageUrl = person.imageUrl,
                                                     bookCount = count,
-                                                    onClick = { onAuthorSelect(person.name) }
+                                                    onClick = { libraryViewModel.selectAuthor(person.name) }
                                                 )
                                             }
                                         } else {
                                             items(authorGroups, key = { "author_${it.authorName}" }) { authorGroup ->
                                                 AuthorCard(
                                                     authorGroup = authorGroup,
-                                                    onClick = { onAuthorSelect(authorGroup.authorName) }
+                                                    onClick = { libraryViewModel.selectAuthor(authorGroup.authorName) }
                                                 )
                                             }
                                         }
@@ -471,14 +462,14 @@ fun LibraryScreen(
                                             items(uiState.collectionItems, key = { "coll_item_${it.id}" }) { item ->
                                                 CollectionCard(
                                                     collectionItem = item,
-                                                    onClick = { onCollectionSelect(item.name) }
+                                                    onClick = { libraryViewModel.selectCollection(item.name) }
                                                 )
                                             }
                                         } else {
                                             items(collectionGroups, key = { "coll_${it.collectionName}" }) { collGroup ->
                                                 CollectionCard(
                                                     collectionGroup = collGroup,
-                                                    onClick = { onCollectionSelect(collGroup.collectionName) }
+                                                    onClick = { libraryViewModel.selectCollection(collGroup.collectionName) }
                                                 )
                                             }
                                         }
@@ -521,15 +512,9 @@ fun LibraryScreen(
             FilterSortBottomSheetContent(
                 sortOption = uiState.sortOption,
                 filterStatus = uiState.filterStatus,
-                onSortOptionSelect = { option ->
-                    onSortOptionSelect(option)
-                },
-                onFilterStatusSelect = { status ->
-                    onFilterStatusSelect(status)
-                },
-                onReset = {
-                    onResetFilterAndSort()
-                }
+                onSortOptionSelect = libraryViewModel::setSortOption,
+                onFilterStatusSelect = libraryViewModel::setFilterStatus,
+                onReset = libraryViewModel::resetFilterAndSort
             )
         }
     }

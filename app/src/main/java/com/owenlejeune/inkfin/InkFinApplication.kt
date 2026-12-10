@@ -5,6 +5,7 @@ import com.owenlejeune.inkfin.core.client.di.clientModule
 import com.owenlejeune.inkfin.core.data.di.dataModule
 import com.owenlejeune.inkfin.core.data.di.useCaseModule
 import com.owenlejeune.inkfin.core.data.di.viewModelModule
+import com.owenlejeune.inkfin.ui.navigation.navigationModule
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
@@ -20,7 +21,8 @@ class InkFinApplication : Application() {
                 clientModule,
                 dataModule,
                 useCaseModule,
-                viewModelModule
+                viewModelModule,
+                navigationModule
             )
         }
     }

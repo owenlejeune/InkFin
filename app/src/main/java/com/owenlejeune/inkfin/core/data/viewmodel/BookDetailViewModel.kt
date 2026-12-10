@@ -17,13 +17,18 @@ data class BookDetailUiState(
 )
 
 class BookDetailViewModel(
+    val bookId: String,
     private val readerRepository: BookReaderRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookDetailUiState())
     val uiState: StateFlow<BookDetailUiState> = _uiState.asStateFlow()
 
-    fun loadBook(bookId: String) {
+    init {
+        loadBook()
+    }
+
+    fun loadBook() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             readerRepository.getBookDetails(bookId).collect { result ->
